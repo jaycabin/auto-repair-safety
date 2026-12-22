@@ -1,14 +1,13 @@
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import {
   BadgeCheck,
   CloudOff,
   Database,
-  FileText,
   FolderOpen,
   HardDrive,
   Info,
   Lock,
-  Scale,
   ScanLine,
   ShieldCheck,
   Speech,
@@ -153,115 +152,96 @@ export function SettingsPage({
       <PageHeader
         title="系统设置"
         description="提醒方式、本机数据、模型来源与使用边界。"
-        actions={
-          <span className="version-label">
-            <BadgeCheck size={15} aria-hidden="true" />
-            {APP_NAME} v{version}
-          </span>
-        }
       />
 
-      {isDemo ? (
-        <div className="mode-note">
-          <TriangleAlert size={14} aria-hidden="true" />
-          <span>
-            <strong>演示模式</strong>：本页的提醒开关会立即作用于模拟检测与演示告警；数据目录、模型与事件均为模拟数据，不会读写本机文件。
-          </span>
-        </div>
-      ) : null}
-
-      <div className="settings-layout">
-        <div className="settings-main">
-          <section className="sheet" aria-label="提醒与叠加">
-            <header className="sheet-head">
-              <h2>提醒与叠加</h2>
-              <span className="sheet-head-note">开关即时保存到配置</span>
-            </header>
-            <div className="setting-list">
-              {REMINDER_ROWS.map((row) => {
-                const Icon = row.icon;
-                const checked = Boolean(general[row.key]);
-                const busy = savingKey === row.key;
-                return (
-                  <div key={row.key} className="setting-row" data-testid={`setting-${row.key}`}>
-                    <span className="setting-icon" aria-hidden="true">
-                      <Icon size={18} />
-                    </span>
-                    <span className="setting-text">
-                      <span className="setting-title">
-                        {row.title}
-                        <span className={`setting-state ${checked ? 'on' : 'off'}`}>
-                          {checked ? '已开启' : '已关闭'}
-                        </span>
+      <div className="settings-column">
+        <section className="sheet reveal" style={{ '--i': 0 } as CSSProperties} aria-label="提醒与叠加">
+          <header className="sheet-head">
+            <h2>提醒与叠加</h2>
+            <span className="sheet-head-note">开关即时保存到配置</span>
+          </header>
+          <div className="setting-list">
+            {REMINDER_ROWS.map((row) => {
+              const Icon = row.icon;
+              const checked = Boolean(general[row.key]);
+              const busy = savingKey === row.key;
+              return (
+                <div key={row.key} className="setting-row" data-testid={`setting-${row.key}`}>
+                  <span className="setting-icon" aria-hidden="true">
+                    <Icon size={18} />
+                  </span>
+                  <span className="setting-text">
+                    <span className="setting-title">
+                      {row.title}
+                      <span className={`setting-state ${checked ? 'on' : 'off'}`}>
+                        {checked ? '已开启' : '已关闭'}
                       </span>
-                      <span className="setting-desc">{row.desc}</span>
                     </span>
-                    <Toggle
-                      checked={checked}
-                      onChange={(next) => void handleToggle(row.key, next)}
-                      label={`${row.title}：${checked ? '已开启' : '已关闭'}`}
-                      busy={busy}
-                      disabled={savingKey !== null && !busy}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-            <div className="setting-tests">
-              <span className="setting-tests-label">试听与预览</span>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline"
-                onClick={handleTestTone}
-                disabled={!general.audioEnabled}
-                title={general.audioEnabled ? '播放高优先级合成提示音' : '提示音已关闭'}
-              >
-                <Volume2 size={14} aria-hidden="true" />
-                试听提示音
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline"
-                onClick={handleTestSpeech}
-                disabled={!general.speechEnabled}
-                title={general.speechEnabled ? '播报示例中文提醒' : '中文语音已关闭'}
-              >
-                <Speech size={14} aria-hidden="true" />
-                试听语音
-              </button>
-              <span className="setting-tests-hint">提示音与语音只在本机播放，不录音、不上传。</span>
-            </div>
-          </section>
-
-          <section className="sheet" aria-label="数据与存储">
-            <header className="sheet-head">
-              <h2>数据与存储</h2>
-              <button
-                type="button"
-                data-testid="open-data-dir"
-                className="btn btn-sm btn-outline"
-                onClick={() => void handleOpenDir()}
-                disabled={openingDir}
-                title="在系统文件管理器中打开本机数据目录"
-              >
-                {openingDir ? <Spinner size={14} /> : <FolderOpen size={14} aria-hidden="true" />}
-                打开数据目录
-              </button>
-            </header>
-
-            {isDemo ? (
-              <div className="storage-demo">
-                <Info size={15} aria-hidden="true" />
-                <div>
-                  <strong>演示模式不写入本地磁盘。</strong>
-                  <p>
-                    配置保存在浏览器 localStorage（键名 arg.demo.config.v1），事件与快照仅保存在当前页面内存，刷新后事件清空。真实
-                    Electron 模式会使用下方路径（userData）保存 config.json、events.json 与 snapshots/。
-                  </p>
+                    <span className="setting-desc">{row.desc}</span>
+                  </span>
+                  <Toggle
+                    checked={checked}
+                    onChange={(next) => void handleToggle(row.key, next)}
+                    label={`${row.title}：${checked ? '已开启' : '已关闭'}`}
+                    busy={busy}
+                    disabled={savingKey !== null && !busy}
+                  />
                 </div>
-              </div>
-            ) : null}
+              );
+            })}
+          </div>
+          <div className="setting-tests">
+            <span className="setting-tests-label">试听</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={handleTestTone}
+              disabled={!general.audioEnabled}
+              title={general.audioEnabled ? '播放高优先级合成提示音' : '提示音已关闭'}
+            >
+              <Volume2 size={14} aria-hidden="true" />
+              提示音
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={handleTestSpeech}
+              disabled={!general.speechEnabled}
+              title={general.speechEnabled ? '播报示例中文提醒' : '中文语音已关闭'}
+            >
+              <Speech size={14} aria-hidden="true" />
+              语音
+            </button>
+            <span className="setting-tests-hint">仅在本机播放，不录音、不上传。</span>
+          </div>
+        </section>
 
+        <section className="sheet reveal" style={{ '--i': 1 } as CSSProperties} aria-label="数据与存储">
+          <header className="sheet-head">
+            <h2>数据与存储</h2>
+            <button
+              type="button"
+              data-testid="open-data-dir"
+              className="btn btn-sm btn-outline"
+              onClick={() => void handleOpenDir()}
+              disabled={openingDir}
+              title="在系统文件管理器中打开本机数据目录"
+            >
+              {openingDir ? <Spinner size={14} /> : <FolderOpen size={14} aria-hidden="true" />}
+              打开数据目录
+            </button>
+          </header>
+
+          {isDemo ? (
+            <div className="storage-demo">
+              <Info size={15} aria-hidden="true" />
+              <p>
+                <strong>演示模式不写入本地磁盘。</strong>
+                配置保存在浏览器 localStorage，事件与快照仅保留在当前页面内存；真实 Electron
+                模式会保存到下方本机目录。
+              </p>
+            </div>
+          ) : (
             <dl className="path-list">
               <div className="path-row">
                 <dt>
@@ -285,183 +265,160 @@ export function SettingsPage({
                 <dd className="mono">{appInfo?.modelsDir || '—'}</dd>
               </div>
             </dl>
+          )}
 
-            <ul className="privacy-bullets">
-              <li>
-                <Lock size={13} aria-hidden="true" />
-                所有数据仅保存在本机，不接入云端、不上传视频或事件。
-              </li>
-              <li>
-                <CloudOff size={13} aria-hidden="true" />
-                不做人脸识别、不录音、不保留连续录像；只在事件触发时保存一帧快照。
-              </li>
-              <li>
-                <ShieldCheck size={13} aria-hidden="true" />
-                事件可由现场人员确认或标记误报；清空事件后记录与快照一并删除。
-              </li>
-            </ul>
-          </section>
+          <ul className="privacy-bullets">
+            <li>
+              <Lock size={13} aria-hidden="true" />
+              所有数据仅保存在本机，不接入云端、不上传视频或事件。
+            </li>
+            <li>
+              <CloudOff size={13} aria-hidden="true" />
+              不做人脸识别、不录音、不保留连续录像；只在事件触发时保存一帧快照。
+            </li>
+            <li>
+              <ShieldCheck size={13} aria-hidden="true" />
+              事件由现场人员确认或标记误报；清空事件后，记录与快照一并删除。
+            </li>
+          </ul>
+        </section>
 
-          <section className="sheet" aria-label="模型来源与许可">
-            <header className="sheet-head">
-              <h2>模型来源与许可</h2>
-              {appInfo ? <span className="sheet-head-note">{appInfo.models.length} 个本地模型</span> : null}
-            </header>
+        <section className="sheet reveal" style={{ '--i': 2 } as CSSProperties} aria-label="模型来源与许可">
+          <header className="sheet-head">
+            <h2>模型来源与许可</h2>
+            {appInfo ? <span className="sheet-head-note">{appInfo.models.length} 个本地模型</span> : null}
+          </header>
 
-            {infoError ? (
-              <div className="sheet-pad">
-                <InlineNotice
-                  tone="error"
-                  action={
-                    <button type="button" className="btn btn-xs btn-outline" onClick={onRetryInfo}>
-                      重试
-                    </button>
-                  }
-                >
-                  <strong>应用信息读取失败：</strong>
-                  {infoError}
-                </InlineNotice>
-              </div>
-            ) : !appInfo ? (
-              <div className="loading-row">
-                <Spinner size={18} />
-                <span>正在读取应用信息…</span>
-              </div>
-            ) : (
-              <div className="model-list">
-                {appInfo.models.map((model) => {
-                  const agpl = /agpl/i.test(model.license);
-                  return (
-                    <div key={model.file} className="model-row">
-                      <div className="model-head">
-                        <div className="model-name">
-                          <Database size={14} aria-hidden="true" />
-                          <span>{model.name}</span>
-                          <code className="model-file">{model.file}</code>
-                        </div>
-                        <span className={`license-tag ${agpl ? 'is-agpl' : ''}`}>{model.license}</span>
+          {infoError ? (
+            <div className="sheet-pad">
+              <InlineNotice
+                tone="error"
+                action={
+                  <button type="button" className="btn btn-xs btn-outline" onClick={onRetryInfo}>
+                    重试
+                  </button>
+                }
+              >
+                <strong>应用信息读取失败：</strong>
+                {infoError}
+              </InlineNotice>
+            </div>
+          ) : !appInfo ? (
+            <div className="loading-row">
+              <Spinner size={18} />
+              <span>正在读取应用信息…</span>
+            </div>
+          ) : (
+            <div className="model-list">
+              {appInfo.models.map((model) => {
+                const agpl = /agpl/i.test(model.license);
+                return (
+                  <div key={model.file} className="model-row">
+                    <div className="model-head">
+                      <div className="model-name">
+                        <Database size={14} aria-hidden="true" />
+                        <span>{model.name}</span>
+                        <code className="model-file">{model.file}</code>
                       </div>
-                      <p className="model-desc">{model.description}</p>
-                      <p className="model-source">来源：{model.source}</p>
-                      {agpl ? (
-                        <p className="model-warning">
-                          <TriangleAlert size={13} aria-hidden="true" />
-                          AGPL-3.0：正式商业分发前需评估商业授权，或替换为宽松许可模型 / 自训练模型。
-                        </p>
-                      ) : null}
+                      <span className={`license-tag ${agpl ? 'is-agpl' : ''}`}>{model.license}</span>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <p className="sheet-note">
-              <Info size={13} aria-hidden="true" />
-              <span>
-                模型随应用本地打包，推理在本机 CPU 上完成，不联网、不上传画面。许可证与上游来源详见 README
-                与模型说明；本项目用于技术验证，不构成对现场准确率的承诺。
-              </span>
-            </p>
-          </section>
-        </div>
-
-        <aside className="settings-rail">
-          <section className="about-panel" aria-label="关于">
-            <div className="about-brand">
-              <span className="brand-mark brand-mark--lg" aria-hidden="true">
-                安
-              </span>
-              <div>
-                <div className="about-name">{appInfo?.appName ?? APP_NAME}</div>
-                <div className="about-sub">AutoRepair Guard · 汽修场地人员安全检测与提醒</div>
-              </div>
+                    <p className="model-desc">{model.description}</p>
+                    <p className="model-source">来源：{model.source}</p>
+                    {agpl ? (
+                      <p className="model-warning">
+                        <TriangleAlert size={13} aria-hidden="true" />
+                        AGPL-3.0：正式商业分发前需评估商业授权，或替换为宽松许可模型。
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
-            <p className="about-desc">
-              面向汽车维修车间、检测线/检测站的本地离线安全监测工具：识别未佩戴安全帽、未穿反光背心、疑似跌倒、作业区使用手机与禁区闯入，提供屏幕告警、提示音、中文语音、事件留证与人工复核。
-            </p>
-            <dl className="about-meta">
-              <div>
-                <dt>版本</dt>
-                <dd className="num">v{version}</dd>
-              </div>
-              <div>
-                <dt>运行模式</dt>
-                <dd>
-                  {isDemo
-                    ? '浏览器演示（mock）'
-                    : appInfo?.isPackaged
-                      ? 'Electron 安装版（本机）'
-                      : 'Electron 开发运行（本机）'}
-                </dd>
-              </div>
-              <div>
-                <dt>平台</dt>
-                <dd>{platformLabel(appInfo?.platform ?? (isDemo ? 'browser-demo' : '未知'))}</dd>
-              </div>
-              <div>
-                <dt>数据策略</dt>
-                <dd>本地存储 · 不上云</dd>
-              </div>
-            </dl>
-            <div className="about-badges">
-              <span className="about-badge">
-                <Lock size={12} aria-hidden="true" />
-                离线运行
-              </span>
-              <span className="about-badge">
-                <ShieldCheck size={12} aria-hidden="true" />
-                仅提醒与留证
-              </span>
-              <span className="about-badge">
-                <CloudOff size={12} aria-hidden="true" />
-                无人脸识别
-              </span>
-            </div>
-          </section>
+          )}
 
-          <div className="rail-stack">
-            <section className="rail-section" aria-label="演示基线声明">
-              <div className="rail-head">
-                <h2>演示基线声明</h2>
-              </div>
+          <p className="sheet-note">
+            <Info size={13} aria-hidden="true" />
+            <span>
+              模型随应用本地打包，推理在本机 CPU 上完成，不联网、不上传画面。许可证与上游来源详见
+              README 与模型说明；本项目用于技术验证，不构成对现场准确率的承诺。
+            </span>
+          </p>
+        </section>
+
+        <section className="sheet settings-about reveal" style={{ '--i': 3 } as CSSProperties} aria-label="关于与使用边界">
+          <header className="sheet-head">
+            <h2>关于与使用边界</h2>
+            <span className="version-label">
+              <BadgeCheck size={14} aria-hidden="true" />
+              v{version}
+            </span>
+          </header>
+
+          <div className="about-compact">
+            <span className="brand-mark" aria-hidden="true">
+              安
+            </span>
+            <div className="about-copy">
+              <div className="about-name">{appInfo?.appName ?? APP_NAME}</div>
+              <p className="about-desc">
+                AutoRepair Guard · 汽修场地人员安全检测与提醒。只做「检测 + 提醒 + 留证」，不自动处罚，不替代现场安全管理。
+              </p>
+            </div>
+          </div>
+
+          <dl className="about-meta">
+            <div>
+              <dt>运行模式</dt>
+              <dd>
+                {isDemo
+                  ? '浏览器演示（mock）'
+                  : appInfo?.isPackaged
+                    ? 'Electron 安装版（本机）'
+                    : 'Electron 开发运行（本机）'}
+              </dd>
+            </div>
+            <div>
+              <dt>平台</dt>
+              <dd>{platformLabel(appInfo?.platform ?? (isDemo ? 'browser-demo' : '未知'))}</dd>
+            </div>
+            <div>
+              <dt>数据策略</dt>
+              <dd>本地存储 · 不上云</dd>
+            </div>
+          </dl>
+
+          <details className="about-details">
+            <summary>演示基线、隐私与免责声明</summary>
+            <div className="about-details-body">
               <div className="statement-body">
                 <p>
-                  <strong>无现场数据：</strong>本期使用公开模型与公开权重作为冷启动基线，未在汽修车间/检测线数据上训练与验证。
-                </p>
-                <p>
-                  <strong>不作准确率承诺：</strong>公开模型对反光背心样式、车下作业、逆光/遮挡等场景可能存在误报与漏报；所有阈值仅为初始经验值，需现场采集、标注与调优后重新评估。
+                  <strong>无现场数据：</strong>本期使用公开模型与公开权重作为冷启动基线，未在汽修车间/检测线数据上训练与验证；所有阈值仅为初始经验值，需现场采集、标注与调优后重新评估。
                 </p>
                 <p>
                   <strong>可见证据原则：</strong>遮挡、逆光、距离过远导致无法判定时，界面显示「无法判定」且不记为违规；系统只基于可见证据提示。
                 </p>
                 <p>
-                  <strong>演示模式：</strong>本页在无 Electron API 时使用合成画面与模拟事件，仅用于前端验证与展示，不代表真实检测效果。
+                  <strong>演示模式：</strong>在无 Electron API 时使用合成画面与模拟事件，仅用于前端验证与展示，不代表真实检测效果。
                 </p>
               </div>
-            </section>
 
-            <section className="rail-section" aria-label="隐私与免责声明">
-              <div className="rail-head">
-                <h2>隐私与免责声明</h2>
+              <ul className="statement-list">
+                <li>不采集人脸身份、不做人脸识别、不录音、不保存连续录像；仅事件触发时保存一帧快照。</li>
+                <li>数据保存在本机数据目录，不接入云端；作业现场应进行告知并取得必要知情同意。</li>
+                <li>系统只做「检测 + 提醒 + 留证」，不自动处罚、不替代现场安全管理，不能作为处罚或事故责任认定依据。</li>
+                <li>「疑似跌倒」「疑似使用手机」等均为启发式判断，必须由现场人员核实确认。</li>
+              </ul>
+
+              <div className="disclaimer-box">
+                <strong>免责声明</strong>
+                <p>
+                  {appInfo?.disclaimer ||
+                    '本系统仅提供检测、提醒与留证辅助，不保证识别结果的完整性或准确性，不替代现场安全管理制度与人员判断。'}
+                </p>
               </div>
-              <div className="statement-body">
-                <ul className="statement-list">
-                  <li>不采集人脸身份、不做人脸识别、不录音、不保存连续录像；仅事件触发时保存一帧快照。</li>
-                  <li>数据保存在本机数据目录，不接入云端；作业现场应进行告知并取得必要知情同意。</li>
-                  <li>系统只做「检测 + 提醒 + 留证」，不自动处罚、不替代现场安全管理，不能作为处罚或事故责任认定依据。</li>
-                  <li>「疑似跌倒」「疑似使用手机」等均为启发式判断，必须由现场人员核实确认。</li>
-                </ul>
-                <div className="disclaimer-box">
-                  <strong>免责声明</strong>
-                  <p>
-                    {appInfo?.disclaimer ||
-                      '本系统仅提供检测、提醒与留证辅助，不保证识别结果的完整性或准确性，不替代现场安全管理制度与人员判断。'}
-                  </p>
-                </div>
-              </div>
-            </section>
-          </div>
-        </aside>
+            </div>
+          </details>
+        </section>
       </div>
     </div>
   );

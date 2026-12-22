@@ -57,7 +57,8 @@ const dataDir = path.join(root, 'test-results', 'electron-smoke-data', label);
 
 const CORE_UI_WORDS = [
   '安修卫士',
-  '实时监控',
+  '总览',
+  '实时画面',
   '事件中心',
   '规则与区域',
   '系统设置',

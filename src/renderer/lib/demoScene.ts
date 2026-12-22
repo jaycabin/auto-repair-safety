@@ -736,14 +736,6 @@ function buildBackground(): HTMLCanvasElement {
   ctx.fillStyle = amb;
   ctx.fillRect(0, 0, DEMO_W, DEMO_H);
 
-  // 水印
-  ctx.save();
-  ctx.fillStyle = 'rgba(220, 232, 240, 0.42)';
-  ctx.font = '600 15px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('演示画面 · 合成场景 · 不连接真实摄像头', 34, 702);
-  ctx.restore();
-
   return canvas;
 }
 

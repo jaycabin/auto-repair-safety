@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { LucideIcon } from 'lucide-react';
 import {
   Camera,
   Check,
-  CircleAlert,
-  CircleCheck,
-  CircleX,
   Clock3,
-  Download,
   FileDown,
   Flag,
   History,
@@ -45,7 +40,6 @@ import {
   formatDateTime,
   formatShortDateTime,
   friendlyError,
-  isToday,
   ruleMeta,
 } from '../lib/format';
 
@@ -63,15 +57,16 @@ export interface EventsPageProps {
   onClear: () => Promise<void>;
   notify: (kind: ToastKind, message: string) => void;
   navigate: (page: PageKey) => void;
+  focusEvent?: { id: string; seq: number } | null;
 }
 
 type ReviewAction = 'confirmed' | 'false_positive' | 'open' | 'note';
 
-const STATUS_FILTERS: Array<{ value: StatusFilter; label: string; icon: LucideIcon }> = [
-  { value: 'all', label: '全部状态', icon: History },
-  { value: 'open', label: '待处理', icon: CircleAlert },
-  { value: 'confirmed', label: '已确认', icon: CircleCheck },
-  { value: 'false_positive', label: '误报', icon: Flag },
+const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
+  { value: 'all', label: '全部状态' },
+  { value: 'open', label: '待处理' },
+  { value: 'confirmed', label: '已确认' },
+  { value: 'false_positive', label: '误报' },
 ];
 
 export function EventsPage({
@@ -85,6 +80,7 @@ export function EventsPage({
   onClear,
   notify,
   navigate,
+  focusEvent,
 }: EventsPageProps) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -117,7 +113,6 @@ export function EventsPage({
   );
 
   /* 统计 */
-  const todayCount = useMemo(() => sorted.filter((e) => isToday(e.triggeredAt)).length, [sorted]);
   const openCount = sorted.filter((e) => e.reviewStatus === 'open').length;
   const confirmedCount = sorted.filter((e) => e.reviewStatus === 'confirmed').length;
   const falsePositiveCount = sorted.filter((e) => e.reviewStatus === 'false_positive').length;
@@ -135,6 +130,16 @@ export function EventsPage({
     }),
     [sorted.length, openCount, confirmedCount, falsePositiveCount],
   );
+
+  /* 从总览等页面跳转时：清除筛选并直接选中目标事件 */
+  useEffect(() => {
+    if (!focusEvent) return;
+    const target = events.find((event) => event.id === focusEvent.id);
+    if (!target) return;
+    setTypeFilter('all');
+    setStatusFilter('all');
+    setSelectedId(target.id);
+  }, [focusEvent, events]);
 
   /* 筛选/数据变化时维护选中项 */
   useEffect(() => {
@@ -255,7 +260,7 @@ export function EventsPage({
     <div className="page events-page" data-testid="page-events">
       <PageHeader
         title="事件中心"
-        description="查看、核对并标记每条告警。事件只保留触发时刻的快照和必要的检测信息，不做连续录像。"
+        description="核对告警并记录现场处置；只保留触发时刻的快照与必要检测信息。"
         actions={
           <>
             <button
@@ -294,16 +299,6 @@ export function EventsPage({
         }
       />
 
-      {isDemo ? (
-        <div className="mode-note">
-          <TriangleAlert size={14} aria-hidden="true" />
-          <span>
-            <strong>演示模式</strong>：以下事件为模拟生成，仅保存在当前页面内存中，刷新后清空；CSV
-            导出会触发浏览器下载。
-          </span>
-        </div>
-      ) : null}
-
       {error ? (
         <InlineNotice
           tone="error"
@@ -318,85 +313,51 @@ export function EventsPage({
         </InlineNotice>
       ) : null}
 
-      <div className="events-summary" aria-label="事件统计">
-        <div className="summary-item">
-          <span className="summary-label">今日事件</span>
-          <span className="summary-value num">{todayCount}</span>
-        </div>
-        <div className="summary-item">
-          <span className="summary-label">待处理</span>
-          <span className="summary-value num">{openCount}</span>
-        </div>
-        <div className="summary-item">
-          <span className="summary-label">已确认</span>
-          <span className="summary-value num">{confirmedCount}</span>
-        </div>
-        <div className="summary-item">
-          <span className="summary-label">已标记误报</span>
-          <span className="summary-value num">{falsePositiveCount}</span>
-        </div>
-      </div>
-
-      <div className="filter-bar">
-        <div className="filter-row">
+      <div className="events-filters">
+        <label className="filter-group">
           <span className="filter-label">类型</span>
-          <div className="filter-set" role="group" aria-label="按事件类型筛选">
-            <button
-              type="button"
-              className={`filter-tab ${typeFilter === 'all' ? 'is-active' : ''}`}
-              aria-pressed={typeFilter === 'all'}
-              onClick={() => setTypeFilter('all')}
-            >
-              全部
-              <span className="filter-count">{sorted.length}</span>
-            </button>
-            {RULE_KEYS.map((key) => {
-              const Icon = RULE_ICON[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={`filter-tab ${typeFilter === key ? 'is-active' : ''}`}
-                  aria-pressed={typeFilter === key}
-                  onClick={() => setTypeFilter(key)}
-                  title={RULE_META[key].label}
-                >
-                  <Icon size={13} aria-hidden="true" />
-                  {RULE_META[key].shortLabel}
-                  <span className="filter-count">{typeCounts[key]}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="filter-row">
-          <span className="filter-label">状态</span>
-          <div className="filter-set" role="group" aria-label="按复核状态筛选">
-            {STATUS_FILTERS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={`filter-tab ${statusFilter === item.value ? 'is-active' : ''}`}
-                  aria-pressed={statusFilter === item.value}
-                  onClick={() => setStatusFilter(item.value)}
-                >
-                  <Icon size={13} aria-hidden="true" />
-                  {item.label}
-                  <span className="filter-count">{statusCounts[item.value]}</span>
-                </button>
-              );
-            })}
-          </div>
-          {filtersActive ? (
-            <button type="button" className="link-btn filter-reset" onClick={resetFilters}>
-              重置筛选
-            </button>
-          ) : null}
-        </div>
-      </div>
+          <select
+            className="select filter-select"
+            data-testid="type-filter"
+            aria-label="按事件类型筛选"
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value as TypeFilter)}
+          >
+            <option value="all">全部类型（{sorted.length}）</option>
+            {RULE_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {RULE_META[key].label}（{typeCounts[key]}）
+              </option>
+            ))}
+          </select>
+        </label>
 
+        <label className="filter-group">
+          <span className="filter-label">状态</span>
+          <select
+            className="select filter-select"
+            data-testid="status-filter"
+            aria-label="按复核状态筛选"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+          >
+            {STATUS_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}（{statusCounts[item.value]}）
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <span className="filter-summary" aria-live="polite">
+          显示 {filtered.length} 条
+        </span>
+        {filtersActive ? (
+          <button type="button" className="link-btn filter-reset" onClick={resetFilters}>
+            重置筛选
+          </button>
+        ) : null}
+      </div>
       <div className="events-workspace">
         <section className="event-queue" aria-label="事件列表">
           <header className="queue-head">
@@ -418,7 +379,7 @@ export function EventsPage({
               description={
                 error
                   ? '请检查主进程与事件存储，然后点击重试。'
-                  : '启动实时监控后，触发规则并达到确认时长的事件会保存在本机，并附带一帧事件快照。'
+                  : '在实时画面开始监测后，触发规则并达到确认时长的事件会保存在本机，并附带一帧事件快照。'
               }
               action={
                 error ? (
@@ -433,7 +394,7 @@ export function EventsPage({
                 ) : (
                   <button type="button" className="btn btn-primary" onClick={() => navigate('live')}>
                     <Camera size={15} aria-hidden="true" />
-                    前往实时监控
+                    前往实时画面
                   </button>
                 )
               }
@@ -686,13 +647,6 @@ export function EventsPage({
             </article>
           )}
         </section>
-      </div>
-
-      <div className="events-footnote">
-        <Download size={13} aria-hidden="true" />
-        <span>
-          CSV 导出包含事件 ID、触发与开始时间、摄像头、规则类型、严重级别、复核状态、提醒内容、人员编号、置信度、所属区域、复核备注与快照路径；不包含快照二进制。
-        </span>
       </div>
 
       <ConfirmDialog

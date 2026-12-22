@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Camera, Clock3 } from 'lucide-react';
+import { Clock3 } from 'lucide-react';
 import type { PageKey } from '../appTypes';
 import { PAGE_KEYS, PAGE_META } from '../appTypes';
 import { formatClock } from '../lib/format';
@@ -7,21 +7,19 @@ import { formatClock } from '../lib/format';
 export interface TopbarProps {
   page: PageKey;
   onNavigate: (page: PageKey) => void;
-  openCount: number;
+  pendingCount: number;
   isDemo: boolean;
   running: boolean;
   starting: boolean;
-  cameraName: string;
 }
 
 export function Topbar({
   page,
   onNavigate,
-  openCount,
+  pendingCount,
   isDemo,
   running,
   starting,
-  cameraName,
 }: TopbarProps) {
   const [now, setNow] = useState(() => Date.now());
 
@@ -38,15 +36,14 @@ export function Topbar({
         <button
           type="button"
           className="brand"
-          onClick={() => onNavigate('live')}
-          aria-label="安修卫士，返回实时监控"
+          onClick={() => onNavigate('overview')}
+          aria-label="安修卫士，返回值班总览"
         >
           <span className="brand-mark" aria-hidden="true">
             安
           </span>
           <span className="brand-copy">
             <span className="brand-name">安修卫士</span>
-            <span className="brand-tagline">汽修场安全值班台</span>
           </span>
         </button>
 
@@ -62,11 +59,6 @@ export function Topbar({
                 onClick={() => onNavigate(key)}
               >
                 {PAGE_META[key].label}
-                {key === 'events' && openCount > 0 ? (
-                  <span className="nav-count" aria-label={`${openCount} 条待处理事件`}>
-                    {openCount > 99 ? '99+' : openCount}
-                  </span>
-                ) : null}
               </button>
             );
           })}
@@ -81,15 +73,25 @@ export function Topbar({
             <span className="run-dot" aria-hidden="true" />
             {runText}
           </span>
-          <span className="topbar-camera" title="当前摄像头">
-            <Camera size={13} aria-hidden="true" />
-            {cameraName}
-          </span>
-          <span className={`mode-label ${isDemo ? 'is-demo' : ''}`}>
-            {isDemo ? '演示模式' : '本机离线'}
-          </span>
+          {pendingCount > 0 ? (
+            <button
+              type="button"
+              className="topbar-pending"
+              data-testid="pending-alerts-link"
+              onClick={() => onNavigate('events')}
+              aria-label={`${pendingCount} 条待处理告警，前往事件中心`}
+            >
+              <span className="pending-dot" aria-hidden="true" />
+              {pendingCount > 99 ? '99+' : pendingCount} 待处理
+            </button>
+          ) : null}
+          {isDemo ? (
+            <span className="mode-tag" title="当前为演示模式：合成画面与模拟检测">
+              演示
+            </span>
+          ) : null}
           <time className="topbar-clock" title="本机时间">
-            <Clock3 size={13} aria-hidden="true" style={{ display: 'inline', marginRight: 5 }} />
+            <Clock3 size={13} aria-hidden="true" />
             {formatClock(now)}
           </time>
         </div>

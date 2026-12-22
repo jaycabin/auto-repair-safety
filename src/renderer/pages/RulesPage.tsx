@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import {
-  Activity,
   CheckCircle2,
+  ChevronDown,
   CircleAlert,
   Crosshair,
   Info,
@@ -10,7 +11,6 @@ import {
   Save,
   SlidersHorizontal,
   Trash2,
-  TriangleAlert,
   Wrench,
 } from 'lucide-react';
 import {
@@ -42,7 +42,7 @@ import {
   Toggle,
   ZoneKindBadge,
 } from '../components/ui';
-import { ZONE_KIND_LABEL, clamp, friendlyError } from '../lib/format';
+import { clamp, friendlyError } from '../lib/format';
 
 interface RuleDraft {
   enabled: boolean;
@@ -143,6 +143,7 @@ export function RulesPage({
   const [zoneBusyId, setZoneBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Zone | null>(null);
   const [deletingZone, setDeletingZone] = useState(false);
+  const [activeTab, setActiveTab] = useState<'rules' | 'zones'>('rules');
 
   const rulesSignature = RULE_KEYS.map(
     (key) =>
@@ -232,7 +233,7 @@ export function RulesPage({
       const savedCamera = saved.cameras.find((item) => item.id === camera.id) ?? saved.cameras[0];
       if (savedCamera) setDraftRules(toRuleDrafts(savedCamera.rules));
       setDraftGeneral({ ...saved.general });
-      notify('success', '规则与通用设置已保存，并对实时监控立即生效。');
+      notify('success', '规则与通用设置已保存，并对实时画面立即生效。');
     } catch (error) {
       notify('error', `保存配置失败：${friendlyError(error)}`);
     } finally {
@@ -268,74 +269,117 @@ export function RulesPage({
     }
   };
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = activeTab === 'rules' ? 'zones' : 'rules';
+    setActiveTab(next);
+    document.getElementById(next === 'rules' ? 'rules-tab-rules' : 'rules-tab-zones')?.focus();
+  };
+
   return (
     <div className="page rules-page" data-testid="page-rules">
       <PageHeader
         title="规则与区域"
-        description="设置每条规则的启停、确认与冷却时间，管理禁区、车下作业区和通用分析参数。"
+        description="开关检测规则，调整确认与冷却时间；划定禁区与车下作业区。"
         actions={
-          <>
-            {dirty ? (
+          dirty ? (
+            <>
               <span className="save-state is-dirty" data-testid="rules-dirty">
                 <CircleAlert size={13} aria-hidden="true" />
                 有未保存的修改
               </span>
-            ) : (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleResetDefaults}
+                disabled={saving}
+                title="将规则与通用参数恢复为默认值（保存后生效）"
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                恢复默认值
+              </button>
+              <button
+                type="button"
+                data-testid="save-config"
+                className="btn btn-primary btn-sm"
+                onClick={() => void handleSave()}
+                disabled={saving || zoneBusyId !== null}
+                title="保存规则与通用设置"
+              >
+                {saving ? <Spinner size={14} /> : <Save size={14} aria-hidden="true" />}
+                保存配置
+              </button>
+            </>
+          ) : (
+            <>
               <span className="save-state is-saved">
                 <CheckCircle2 size={13} aria-hidden="true" />
                 配置已保存
               </span>
-            )}
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={handleResetDefaults}
-              disabled={saving}
-              title="将草稿恢复为默认规则与通用设置（保存后才生效）"
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              恢复默认值
-            </button>
-            <button
-              type="button"
-              data-testid="save-config"
-              className="btn btn-primary btn-sm"
-              onClick={() => void handleSave()}
-              disabled={!dirty || saving || zoneBusyId !== null}
-              title={
-                !dirty
-                  ? '当前没有未保存的修改'
-                  : zoneBusyId
-                    ? '正在保存区域，请稍候'
-                    : '保存规则与通用设置'
-              }
-            >
-              {saving ? <Spinner size={14} /> : <Save size={14} aria-hidden="true" />}
-              保存配置
-            </button>
-          </>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleResetDefaults}
+                disabled={saving}
+                title="将规则与通用参数恢复为默认值（保存后生效）"
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                恢复默认值
+              </button>
+            </>
+          )
         }
       />
 
-      {isDemo ? (
-        <div className="mode-note">
-          <TriangleAlert size={14} aria-hidden="true" />
-          <span>
-            <strong>演示模式</strong>：配置保存在浏览器 localStorage 中，刷新后保留；真实 Electron
-            模式由主进程写入本机 userData/config.json。
-          </span>
-        </div>
-      ) : null}
+      <div className="rules-tabs" role="tablist" aria-label="规则与区域设置">
+        <button
+          type="button"
+          role="tab"
+          id="rules-tab-rules"
+          aria-selected={activeTab === 'rules'}
+          aria-controls="rules-panel-rules"
+          tabIndex={activeTab === 'rules' ? 0 : -1}
+          className={`rules-tab ${activeTab === 'rules' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('rules')}
+          onKeyDown={handleTabKeyDown}
+        >
+          检测规则
+          <span className="tab-count">5</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="rules-tab-zones"
+          aria-selected={activeTab === 'zones'}
+          aria-controls="rules-panel-zones"
+          tabIndex={activeTab === 'zones' ? 0 : -1}
+          className={`rules-tab ${activeTab === 'zones' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('zones')}
+          onKeyDown={handleTabKeyDown}
+        >
+          区域
+          <span className="tab-count">{camera.zones.length}</span>
+        </button>
+        <span className="rules-tab-note">
+          {activeTab === 'rules'
+            ? '条件持续达到确认时长后生成事件；冷却时间内不重复提醒。'
+            : '绘制在实时画面中进行；区域随当前摄像头保存。'}
+        </span>
+      </div>
 
-      <div className="rules-layout">
-        <div className="rules-main">
+      {activeTab === 'rules' ? (
+        <div
+          className="rules-view"
+          role="tabpanel"
+          id="rules-panel-rules"
+          aria-labelledby="rules-tab-rules"
+        >
           <section className="sheet rules-sheet" aria-label="检测规则">
             <header className="sheet-head">
               <h2>检测规则</h2>
               <span className="head-count">5</span>
-              <span className="sheet-head-note">
-                条件持续达到确认时长后生成事件；同一人员与同一规则在冷却时长内不重复提醒。
-              </span>
+              <span className="sheet-head-note">关闭某条规则后不再生成事件；实时画面仍显示检测状态。</span>
             </header>
 
             <div className="rule-table" role="table" aria-label="检测规则配置">
@@ -360,13 +404,10 @@ export function RulesPage({
                   >
                     <div className="rule-info" role="cell">
                       <span className="rule-icon" aria-hidden="true">
-                        <Icon size={19} strokeWidth={1.8} />
+                        <Icon size={18} strokeWidth={1.8} />
                       </span>
                       <span className="rule-text">
-                        <span className="rule-label">
-                          {meta.label}
-                          <span className="rule-short">{meta.shortLabel}</span>
-                        </span>
+                        <span className="rule-label">{meta.label}</span>
                         <span className="rule-desc">{meta.description}</span>
                       </span>
                     </div>
@@ -431,156 +472,168 @@ export function RulesPage({
             <div className="sheet-note">
               <Info size={13} aria-hidden="true" />
               <span>
-                确认时长范围 0.2–15 秒，冷却时长范围 1–600 秒。关闭某条规则后不再生成事件，实时画面仍显示检测状态。默认提醒强度由规则类型决定：跌倒、禁区为高，安全帽、反光背心为中，手机为低。
+                确认时长 0.2–15 秒，冷却时长 1–600 秒。默认提醒强度由规则类型决定：跌倒、禁区为高，安全帽、反光背心为中，手机为低。
               </span>
             </div>
           </section>
 
-          <section className="sheet general-sheet" aria-label="通用设置">
-            <header className="sheet-head">
-              <h2>通用设置</h2>
-              <span className="sheet-head-note">对单路实时监控与全部规则生效</span>
-            </header>
-
-            <div className="general-grid">
-              <div className="general-block">
-                <h3 className="block-title">
-                  检测灵敏度
-                  <span className="block-hint">控制模型置信度阈值：越高越灵敏，误报可能增加</span>
-                </h3>
-                <div className="sensitivity-options" role="radiogroup" aria-label="检测灵敏度">
-                  {SENSITIVITY_OPTIONS.map((option) => {
-                    const active = draftGeneral.sensitivity === option;
-                    const threshold = THRESHOLDS[option];
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`sensitivity-card ${active ? 'is-active' : ''}`}
-                        onClick={() => setDraftGeneral((prev) => ({ ...prev, sensitivity: option }))}
-                        disabled={saving}
-                      >
-                        <span className="sensitivity-radio" aria-hidden="true">
-                          <span className="sensitivity-dot" />
+          <details className="sheet advanced-sheet">
+            <summary className="advanced-summary">
+              <span className="advanced-title">
+                <SlidersHorizontal size={15} aria-hidden="true" />
+                高级检测参数
+              </span>
+              <span className="advanced-current">
+                {SENSITIVITY_LABELS[draftGeneral.sensitivity]} · {draftGeneral.analysisFps} FPS
+              </span>
+              <ChevronDown size={15} className="advanced-chevron" aria-hidden="true" />
+            </summary>
+            <div className="advanced-body">
+          <div className="general-grid">
+            <div className="general-block">
+              <h3 className="block-title">
+                检测灵敏度
+                <span className="block-hint">越高越灵敏，误报可能增加</span>
+              </h3>
+              <div className="sensitivity-options" role="radiogroup" aria-label="检测灵敏度">
+                {SENSITIVITY_OPTIONS.map((option) => {
+                  const active = draftGeneral.sensitivity === option;
+                  const threshold = THRESHOLDS[option];
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`sensitivity-card ${active ? 'is-active' : ''}`}
+                      onClick={() => setDraftGeneral((prev) => ({ ...prev, sensitivity: option }))}
+                      disabled={saving}
+                    >
+                      <span className="sensitivity-radio" aria-hidden="true">
+                        <span className="sensitivity-dot" />
+                      </span>
+                      <span className="sensitivity-body">
+                        <span className="sensitivity-title">{SENSITIVITY_LABELS[option]}</span>
+                        <span className="sensitivity-desc">
+                          人员 {threshold.person.toFixed(2)} · PPE {threshold.ppe.toFixed(2)} · 手机{' '}
+                          {threshold.phone.toFixed(2)} · 姿态 {threshold.pose.toFixed(2)}
                         </span>
-                        <span className="sensitivity-body">
-                          <span className="sensitivity-title">{SENSITIVITY_LABELS[option]}</span>
-                          <span className="sensitivity-desc">
-                            人员 {threshold.person.toFixed(2)} · PPE {threshold.ppe.toFixed(2)} · 手机{' '}
-                            {threshold.phone.toFixed(2)} · 姿态 {threshold.pose.toFixed(2)}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="general-block">
-                <h3 className="block-title">
-                  分析帧率
-                  <span className="block-hint">每秒送入模型的帧数，建议 1–5 FPS</span>
-                </h3>
-                <div className="fps-control">
-                  <input
-                    type="range"
-                    className="range"
-                    min={1}
-                    max={8}
-                    step={1}
-                    value={draftGeneral.analysisFps}
-                    onChange={(event) =>
-                      setDraftGeneral((prev) => ({
-                        ...prev,
-                        analysisFps: clamp(Number(event.target.value) || 3, 1, 8),
-                      }))
-                    }
-                    aria-label="分析帧率（FPS）"
-                    disabled={saving}
-                  />
-                  <span className="fps-value num">
-                    {draftGeneral.analysisFps}
-                    <small>FPS</small>
-                  </span>
-                </div>
-                <div className="fps-scale" aria-hidden="true">
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                    <span key={n} className={n === draftGeneral.analysisFps ? 'is-current' : ''}>
-                      {n}
-                    </span>
-                  ))}
-                </div>
-                <p className="block-note">
-                  帧率越高越及时，但 CPU 占用越高；客户机实测后建议使用 2–3 FPS。保存后立即生效，实际帧率受推理耗时影响。
-                </p>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          </section>
-        </div>
 
-        <aside className="rules-rail">
-          <div className="rail-stack">
-            <section className="rail-section" aria-label="区域管理">
-              <div className="rail-head">
-                <h2>
-                  区域管理 <span className="head-count">{camera.zones.length}</span>
-                </h2>
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={onEditZones}
-                  title={
-                    liveReady
-                      ? '跳转到实时画面并进入区域编辑'
-                      : '跳转到实时画面；请先启动视频源，再点击「编辑区域」'
+            <div className="general-block">
+              <h3 className="block-title">
+                分析帧率
+                <span className="block-hint">每秒送入模型的帧数，建议 1–5 FPS</span>
+              </h3>
+              <div className="fps-control">
+                <input
+                  type="range"
+                  className="range"
+                  min={1}
+                  max={8}
+                  step={1}
+                  value={draftGeneral.analysisFps}
+                  onChange={(event) =>
+                    setDraftGeneral((prev) => ({
+                      ...prev,
+                      analysisFps: clamp(Number(event.target.value) || 3, 1, 8),
+                    }))
                   }
-                >
-                  <Crosshair size={13} aria-hidden="true" />
-                  实时画面中编辑
-                </button>
-              </div>
-
-              {camera.zones.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={MapPin}
-                  title="当前摄像头尚未设置区域"
-                  description="在实时画面上点击添加顶点，可划定禁区与车下作业区。"
-                  action={
-                    <button type="button" className="btn btn-sm btn-outline" onClick={onEditZones}>
-                      <Crosshair size={14} aria-hidden="true" />
-                      前往实时画面编辑
-                    </button>
-                  }
+                  aria-label="分析帧率（FPS）"
+                  disabled={saving}
                 />
-              ) : (
-                <ul className="zone-manage-list">
-                  {camera.zones.map((zone) => {
-                    const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
-                    const busy = zoneBusyId === zone.id;
-                    return (
-                      <li
-                        key={zone.id}
-                        className={`zone-manage-row ${zone.enabled ? '' : 'is-off'}`}
-                        data-testid={`zone-row-${zone.id}`}
-                      >
-                        <span className={`zone-kind-icon zone-kind-${zone.kind}`} aria-hidden="true">
-                          <Icon size={15} />
+                <span className="fps-value num">
+                  {draftGeneral.analysisFps}
+                  <small>FPS</small>
+                </span>
+              </div>
+              <div className="fps-scale" aria-hidden="true">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <span key={n} className={n === draftGeneral.analysisFps ? 'is-current' : ''}>
+                    {n}
+                  </span>
+                ))}
+              </div>
+              <p className="block-note">
+                帧率越高越及时，但 CPU 占用越高；保存后立即生效，实际帧率受推理耗时影响。
+              </p>
+            </div>
+          </div>
+            </div>
+          </details>
+        </div>
+      ) : (
+        <div
+          className="rules-view"
+          role="tabpanel"
+          id="rules-panel-zones"
+          aria-labelledby="rules-tab-zones"
+        >
+          <section className="sheet zones-sheet" aria-label="区域管理">
+            <header className="sheet-head">
+              <h2>
+                区域管理 <span className="head-count">{camera.zones.length}</span>
+              </h2>
+              <span className="sheet-head-note">禁区触发闯入告警；车下作业区抑制「疑似跌倒」。</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline"
+                onClick={onEditZones}
+                title={
+                  liveReady
+                    ? '跳转到实时画面并进入区域编辑'
+                    : '跳转到实时画面；请先启动视频源，再点击「编辑区域」'
+                }
+              >
+                <Crosshair size={14} aria-hidden="true" />
+                在实时画面中编辑
+              </button>
+            </header>
+
+            {camera.zones.length === 0 ? (
+              <EmptyState
+                icon={MapPin}
+                title="尚未设置区域"
+                description="在实时画面点击「编辑区域」，依次点选多边形顶点，即可划出禁区或车下作业区。"
+                action={
+                  <button type="button" className="btn btn-outline" onClick={onEditZones}>
+                    <Crosshair size={14} aria-hidden="true" />
+                    前往实时画面编辑
+                  </button>
+                }
+              />
+            ) : (
+              <ul className="zone-manage-list">
+                {camera.zones.map((zone) => {
+                  const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
+                  const busy = zoneBusyId === zone.id;
+                  return (
+                    <li
+                      key={zone.id}
+                      className={`zone-manage-row ${zone.enabled ? '' : 'is-off'}`}
+                      data-testid={`zone-row-${zone.id}`}
+                    >
+                      <span className={`zone-kind-icon zone-kind-${zone.kind}`} aria-hidden="true">
+                        <Icon size={16} />
+                      </span>
+                      <span className="zone-manage-main">
+                        <span className="zone-manage-name" title={zone.name}>
+                          {zone.name}
                         </span>
-                        <span className="zone-manage-main">
-                          <span className="zone-manage-name" title={zone.name}>
-                            {zone.name}
+                        <span className="zone-manage-meta">
+                          <ZoneKindBadge kind={zone.kind} />
+                          <span className={`zone-state ${zone.enabled ? 'on' : 'off'}`}>
+                            {zone.enabled ? '已启用' : '已停用'}
                           </span>
-                          <span className="zone-manage-meta">
-                            <ZoneKindBadge kind={zone.kind} />
-                            <span className={`zone-state ${zone.enabled ? 'on' : 'off'}`}>
-                              {zone.enabled ? '已启用' : '已停用'}
-                            </span>
-                            <span>{zone.points.length} 个顶点</span>
-                          </span>
+                          <span>{zone.points.length} 个顶点</span>
                         </span>
+                      </span>
+                      <span className="zone-manage-actions">
                         <Toggle
                           checked={zone.enabled}
                           onChange={(next) => void handleToggleZone(zone, next)}
@@ -599,47 +652,43 @@ export function RulesPage({
                         >
                           <Trash2 size={15} aria-hidden="true" />
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <p className="rail-note">
-                区域用归一化多边形坐标保存在当前摄像头配置中；在实时画面绘制的区域会立即出现在叠加层。
-              </p>
-            </section>
-
-            <section className="rail-section" aria-label="判定说明">
-              <div className="rail-head">
-                <h2>判定说明</h2>
-              </div>
-              <ul className="explain-list">
-                <li>
-                  <strong>可见性门控：</strong>头部或躯干不可见、人物过小时显示「无法判定」，不会因为未检出
-                  PPE 而告警。
-                </li>
-                <li>
-                  <strong>车下作业区：</strong>人员位于车下作业区且姿态为躺地时，不触发「疑似跌倒」告警；其他规则仍按条件判定。
-                </li>
-                <li>
-                  <strong>禁区：</strong>人员脚点进入已启用的禁区多边形，并持续达到确认时长后生成告警。
-                </li>
-                <li>
-                  <strong>确认与冷却：</strong>条件消失后计时复位；同一人员与同一规则在冷却时间内不重复生成事件。
-                </li>
-                <li>
-                  <strong>演示基线与调优：</strong>公开模型未在汽修场地训练，当前阈值为初始经验值，需现场复核与调优后再评估效果。
-                </li>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
-              <div className="explain-foot">
-                {isDemo
-                  ? '演示模式使用模拟人员，不计入真实准确率。'
-                  : '所有数据仅保存在本机；不接入云端，不做人脸识别。'}
-              </div>
-            </section>
-          </div>
-        </aside>
-      </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      <details className="rules-explainer">
+        <summary>判定与边界说明</summary>
+        <div className="rules-explainer-body">
+        <ul className="explain-list">
+          <li>
+            <strong>可见性门控：</strong>头部或躯干不可见、人物过小时显示「无法判定」，不会因为未检出 PPE 而告警。
+          </li>
+          <li>
+            <strong>车下作业区：</strong>人员位于车下作业区且姿态为躺地时，不触发「疑似跌倒」告警；其他规则仍按条件判定。
+          </li>
+          <li>
+            <strong>禁区：</strong>人员脚点进入已启用的禁区多边形，并持续达到确认时长后生成告警。
+          </li>
+          <li>
+            <strong>确认与冷却：</strong>条件消失后计时复位；同一人员与同一规则在冷却时间内不重复生成事件。
+          </li>
+          <li>
+            <strong>演示基线与调优：</strong>公开模型未在汽修场地训练，当前阈值为初始经验值，需现场复核与调优后再评估效果。
+          </li>
+        </ul>
+        <p className="explain-foot">
+          {isDemo
+            ? '演示模式使用模拟人员，不计入真实准确率。'
+            : '所有数据仅保存在本机；不接入云端，不做人脸识别。'}
+        </p>
+        </div>
+      </details>
 
       <ConfirmDialog
         open={pendingDelete !== null}

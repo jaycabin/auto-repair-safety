@@ -4,6 +4,7 @@ import App from './App';
 import './styles/fonts.css';
 import './styles/base.css';
 import './styles/shell.css';
+import './styles/overview.css';
 import './styles/live.css';
 import './styles/events.css';
 import './styles/rules.css';

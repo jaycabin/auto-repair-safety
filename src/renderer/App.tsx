@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from 'lucide-react';
-import { APP_NAME, APP_VERSION, RULE_META, normalizeConfig } from '../shared/defaults';
+import { APP_NAME, RULE_META, normalizeConfig } from '../shared/defaults';
 import type {
   AppConfig,
   AppInfo,
@@ -19,21 +19,22 @@ import type {
 } from '../shared/types';
 import { getApi } from './api';
 import { PAGE_KEYS, PAGE_META, type PageKey, type ToastItem, type ToastKind } from './appTypes';
-import { AlertBanner } from './components/AlertBanner';
 import { Topbar } from './components/AppChrome';
+import { sortBySeverity } from './components/ui';
 import { Toasts } from './components/Toasts';
 import { useMonitor } from './hooks/useMonitor';
 import { playAlertTone, speakAlert, stopSpeech } from './lib/audio';
 import { SEVERITY_RANK, friendlyError } from './lib/format';
 import { EventsPage } from './pages/EventsPage';
 import { LivePage } from './pages/LivePage';
+import { OverviewPage } from './pages/OverviewPage';
 import { RulesPage } from './pages/RulesPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function readPageFromHash(): PageKey {
-  if (typeof window === 'undefined') return 'live';
+  if (typeof window === 'undefined') return 'overview';
   const raw = window.location.hash.replace(/^#\/?/, '');
-  return (PAGE_KEYS as string[]).includes(raw) ? (raw as PageKey) : 'live';
+  return (PAGE_KEYS as string[]).includes(raw) ? (raw as PageKey) : 'overview';
 }
 
 function BootScreen({
@@ -129,10 +130,9 @@ export default function App() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState<string | null>(null);
 
-  const [alertQueue, setAlertQueue] = useState<EventRecord[]>([]);
-  const [alertBusy, setAlertBusy] = useState<'confirm' | 'false_positive' | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [editRequest, setEditRequest] = useState(0);
+  const [eventFocus, setEventFocus] = useState<{ id: string; seq: number } | null>(null);
 
   const configRef = useRef<AppConfig | null>(null);
   configRef.current = config;
@@ -259,18 +259,6 @@ export default function App() {
     const meta = RULE_META[top.type];
     playAlertTone(top.severity, general?.audioEnabled !== false);
     speakAlert(meta?.speech ?? top.message ?? '请立即查看现场', general?.speechEnabled !== false);
-    setAlertQueue((prev) => {
-      const map = new Map<string, EventRecord>();
-      for (const event of prev) map.set(event.id, event);
-      for (const event of fresh) map.set(event.id, event);
-      return [...map.values()]
-        .sort(
-          (a, b) =>
-            (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0) ||
-            b.triggeredAt - a.triggeredAt,
-        )
-        .slice(0, 30);
-    });
   }, []);
 
   /* ---------------- 配置与事件写操作 ---------------- */
@@ -344,17 +332,6 @@ export default function App() {
             : event,
         ),
       );
-      if (status !== 'open') {
-        setAlertQueue((prev) => prev.filter((event) => event.id !== id));
-      } else {
-        setAlertQueue((prev) =>
-          prev.map((event) =>
-            event.id === id
-              ? { ...event, ...updated, snapshotDataUrl: updated.snapshotDataUrl ?? event.snapshotDataUrl }
-              : event,
-          ),
-        );
-      }
       return updated;
     },
     [api],
@@ -363,7 +340,6 @@ export default function App() {
   const clearAllEvents = useCallback(async () => {
     await api.clearEvents();
     setEvents([]);
-    setAlertQueue([]);
     setEventsError(null);
     stopSpeech();
   }, [api]);
@@ -410,38 +386,20 @@ export default function App() {
     setEditRequest((count) => count + 1);
   }, [navigate]);
 
-  const handleAlertReview = useCallback(
-    async (status: 'confirmed' | 'false_positive') => {
-      const current = alertQueue[0];
-      if (!current || alertBusy) return;
-      setAlertBusy(status === 'confirmed' ? 'confirm' : 'false_positive');
-      try {
-        await updateEventReview(current.id, status);
-        setAlertQueue((prev) => prev.filter((event) => event.id !== current.id));
-        stopSpeech();
-        notify('success', status === 'confirmed' ? '已将告警确认为真实事件。' : '已将告警标记为误报。');
-      } catch (error) {
-        notify('error', `处理告警失败：${friendlyError(error)}`);
-      } finally {
-        setAlertBusy(null);
-      }
-    },
-    [alertBusy, alertQueue, notify, updateEventReview],
-  );
-
-  const handleAlertClose = useCallback(() => {
-    const current = alertQueue[0];
-    if (!current) return;
-    setAlertQueue((prev) => prev.filter((event) => event.id !== current.id));
-    stopSpeech();
-  }, [alertQueue]);
-
-  const currentAlert = alertQueue[0] ?? null;
-  const openCount = useMemo(
-    () => events.filter((event) => event.reviewStatus === 'open').length,
+  const openEvents = useMemo(
+    () => sortBySeverity(events.filter((event) => event.reviewStatus === 'open')),
     [events],
   );
-  const version = appInfo?.version ?? APP_VERSION;
+  const currentAlert = openEvents[0] ?? null;
+  const pendingCount = openEvents.length;
+
+  const openEventById = useCallback(
+    (id: string) => {
+      setEventFocus((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
+      navigate('events');
+    },
+    [navigate],
+  );
 
   /* ---------------- 启动与错误页面 ---------------- */
   if (!config || !camera) {
@@ -475,44 +433,43 @@ export default function App() {
       <Topbar
         page={page}
         onNavigate={navigate}
-        openCount={openCount}
+        pendingCount={pendingCount}
         isDemo={isDemo}
         running={monitor.running}
         starting={monitor.starting}
-        cameraName={camera.name}
       />
-      {currentAlert ? (
-        <AlertBanner
-          event={currentAlert}
-          queueLength={alertQueue.length}
-          busyAction={alertBusy}
-          onConfirm={() => void handleAlertReview('confirmed')}
-          onFalsePositive={() => void handleAlertReview('false_positive')}
-          onClose={handleAlertClose}
-        />
-      ) : null}
       <main className="app-main" id="main-content" tabIndex={-1}>
         <div className="page-stack">
-          <div hidden={page !== 'live'}>
+          <div className="page-host" hidden={page !== 'overview'}>
+            <OverviewPage
+              events={events}
+              loading={eventsLoading}
+              error={eventsError}
+              onRefresh={() => void refreshEvents()}
+              monitor={monitor}
+              camera={camera}
+              navigate={navigate}
+              onOpenEvent={openEventById}
+            />
+          </div>
+          <div className="page-host" hidden={page !== 'live'}>
             <LivePage
               active={page === 'live'}
               isDemo={isDemo}
               config={config}
               camera={camera}
-              events={events}
-              eventsLoading={eventsLoading}
-              eventsError={eventsError}
               monitor={monitor}
               editRequest={editRequest}
               notify={notify}
               saveZones={saveZones}
               renameCamera={renameCamera}
               onDemoEvent={handleDemoEvent}
-              navigate={navigate}
-              onRefreshEvents={refreshEventsSilent}
+              pendingAlert={currentAlert}
+              pendingCount={pendingCount}
+              onOpenEvent={openEventById}
             />
           </div>
-          <div hidden={page !== 'events'}>
+          <div className="page-host" hidden={page !== 'events'}>
             <EventsPage
               api={api}
               isDemo={isDemo}
@@ -524,9 +481,10 @@ export default function App() {
               onClear={clearAllEvents}
               notify={notify}
               navigate={navigate}
+              focusEvent={eventFocus}
             />
           </div>
-          <div hidden={page !== 'rules'}>
+          <div className="page-host" hidden={page !== 'rules'}>
             <RulesPage
               config={config}
               camera={camera}
@@ -538,7 +496,7 @@ export default function App() {
               onEditZones={handleEditZones}
             />
           </div>
-          <div hidden={page !== 'settings'}>
+          <div className="page-host" hidden={page !== 'settings'}>
             <SettingsPage
               api={api}
               isDemo={isDemo}
@@ -551,11 +509,6 @@ export default function App() {
             />
           </div>
         </div>
-        <footer className="app-foot">
-          <span>安修卫士 v{version}</span>
-          <span>仅做检测、提醒与留证，不替代现场安全管理。</span>
-          <span>{isDemo ? '演示模式 · 使用模拟数据' : '本机离线 · 数据不上传'}</span>
-        </footer>
       </main>
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>

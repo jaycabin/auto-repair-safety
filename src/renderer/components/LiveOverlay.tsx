@@ -1,17 +1,8 @@
 import type { CSSProperties } from 'react';
-import {
-  CheckCircle2,
-  CircleHelp,
-  MapPin,
-  Smartphone,
-  TriangleAlert,
-  Wrench,
-} from 'lucide-react';
-import { POSTURE_LABELS } from '../../shared/defaults';
+import { MapPin, Wrench } from 'lucide-react';
 import type {
   Keypoint,
   NormalizedPoint,
-  PpeState,
   PersonAnalysis,
   Zone,
   ZoneKind,
@@ -52,29 +43,27 @@ function personTone(person: PersonAnalysis): Tone {
   return 'ok';
 }
 
-function ppeChip(label: string, state: PpeState, okText: string, missingText: string) {
-  if (state === 'ok') {
-    return (
-      <span className="ppe-chip ppe-ok">
-        <CheckCircle2 size={12} aria-hidden="true" />
-        {label} {okText}
-      </span>
-    );
+function personFlags(person: PersonAnalysis): string[] {
+  const flags: string[] = [];
+  if (person.restricted) flags.push('进入禁区');
+  if (person.posture === 'lying') flags.push('疑似跌倒');
+  if (person.phone) flags.push('使用手机');
+  if (person.helmet === 'missing') flags.push('未戴安全帽');
+  if (person.vest === 'missing') flags.push('未穿反光背心');
+  return flags;
+}
+
+function personStatus(person: PersonAnalysis): string | null {
+  const flags = personFlags(person);
+  if (flags.length > 0) return flags.slice(0, 2).join(' · ');
+  if (
+    person.helmet === 'unknown' ||
+    person.vest === 'unknown' ||
+    person.posture === 'unknown'
+  ) {
+    return '无法判定';
   }
-  if (state === 'missing') {
-    return (
-      <span className="ppe-chip ppe-missing">
-        <TriangleAlert size={12} aria-hidden="true" />
-        {label} {missingText}
-      </span>
-    );
-  }
-  return (
-    <span className="ppe-chip ppe-unknown">
-      <CircleHelp size={12} aria-hidden="true" />
-      {label} 无法判定
-    </span>
-  );
+  return null;
 }
 
 function Skeleton({
@@ -232,30 +221,30 @@ export function LiveOverlay({
         ) : null}
       </svg>
 
-      {zones.map((zone) => {
-        const centroid = polygonCentroid(zone.points);
-        const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
-        const label = `zone-tag zone-tag-${zone.kind} ${zone.enabled ? '' : 'is-off'}`;
-        return (
-          <div
-            key={zone.id}
-            className={label}
-            style={{ left: `${centroid.x * 100}%`, top: `${centroid.y * 100}%` }}
-          >
-            <Icon size={12} aria-hidden="true" />
-            <span className="zone-tag-kind">{ZONE_KIND_LABEL[zone.kind]}</span>
-            <span className="zone-tag-name">{zone.name}</span>
-            {!zone.enabled ? <span className="zone-tag-off">已停用</span> : null}
-          </div>
-        );
-      })}
+      {!editing &&
+        zones.map((zone) => {
+          const centroid = polygonCentroid(zone.points);
+          const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
+          return (
+            <div
+              key={zone.id}
+              className={`zone-tag zone-tag-${zone.kind} ${zone.enabled ? '' : 'is-off'}`}
+              style={{ left: `${centroid.x * 100}%`, top: `${centroid.y * 100}%` }}
+            >
+              <Icon size={12} aria-hidden="true" />
+              <span className="zone-tag-name">{zone.name}</span>
+              {!zone.enabled ? <span className="zone-tag-off">停用</span> : null}
+            </div>
+          );
+        })}
 
       {!editing &&
         persons.map((person) => {
           const tone = personTone(person);
+          const status = personStatus(person);
           const box = person.box;
           const labelLeft = clamp(box.x * 100, 1, 62);
-          const above = box.y > 0.24;
+          const above = box.y > 0.18;
           const labelTop = above
             ? Math.max(0.5, box.y * 100 - 0.8)
             : Math.min(97, (box.y + box.h) * 100 + 0.8);
@@ -264,42 +253,10 @@ export function LiveOverlay({
             top: `${labelTop}%`,
             transform: above ? 'translateY(-100%)' : undefined,
           };
-          const postureLabel = POSTURE_LABELS[person.posture] ?? '识别中';
           return (
             <div key={person.trackId} className={`person-tag tone-${tone}`} style={style}>
-              <div className="person-tag-head">
-                <span className="person-id">#{person.trackId}</span>
-                <span className="person-posture">{postureLabel}</span>
-                <span className="person-score">{Math.round((person.score ?? 0) * 100)}%</span>
-              </div>
-              <div className="person-tag-chips">
-                {ppeChip('安全帽', person.helmet, '已佩戴', '未佩戴')}
-                {ppeChip('反光背心', person.vest, '已穿戴', '未穿戴')}
-                {person.posture === 'lying' ? (
-                  <span className="tag-chip chip-danger">
-                    <TriangleAlert size={12} aria-hidden="true" />
-                    疑似跌倒
-                  </span>
-                ) : null}
-                {person.phone ? (
-                  <span className="tag-chip chip-low">
-                    <Smartphone size={12} aria-hidden="true" />
-                    使用手机
-                  </span>
-                ) : null}
-                {person.restricted ? (
-                  <span className="tag-chip chip-danger">
-                    <MapPin size={12} aria-hidden="true" />
-                    禁区
-                  </span>
-                ) : null}
-                {person.underCar ? (
-                  <span className="tag-chip chip-cyan">
-                    <Wrench size={12} aria-hidden="true" />
-                    车下作业区
-                  </span>
-                ) : null}
-              </div>
+              <span className="person-id">#{person.trackId}</span>
+              {status ? <span className="person-flag">{status}</span> : null}
             </div>
           );
         })}
