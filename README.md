@@ -1,6 +1,10 @@
 # 安修卫士 · AutoRepair Guard
 
+[![Build Windows EXE](https://github.com/jaycabin/auto-repair-safety/actions/workflows/build-windows.yml/badge.svg)](https://github.com/jaycabin/auto-repair-safety/actions/workflows/build-windows.yml)
+
 > 汽修/检测场地人员安全智能检测与提醒系统 — Windows 桌面应用（Electron）
+>
+> 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
 > **当前版本：v1.0.0 MVP** · 最后由 GitHub Actions 构建
 
@@ -9,6 +13,18 @@
 > ⚠️ **演示基线声明**：当前 v1.0 使用公开预训练模型，**没有使用汽修现场数据训练或验证**。检测结果仅用于安全提示和演示，不应用于处罚、事故责任认定或替代现场安全管理。查看[最终总方案](docs/最终总方案.md)了解范围、验收口径和风险边界。
 
 ---
+
+## 界面预览
+
+以下为界面演示模式（合成画面 + 模拟检测，不连接真实摄像头/模型）的实拍截图，用于展示交互与视觉；真实 Electron 环境走本地 ONNX 模型推理并明确标注“非演示”。
+
+| 实时监控（演示画面） | 告警与事件 |
+|---|---|
+| ![实时监控](docs/screenshots/01-live-monitoring.png) | ![告警](docs/screenshots/02-alert.png) |
+
+| 事件中心 | 规则与区域 |
+|---|---|
+| ![事件中心](docs/screenshots/03-events.png) | ![规则与区域](docs/screenshots/04-rules.png) |
 
 ## 功能一览
 
@@ -26,15 +42,18 @@
 
 ## 下载与安装
 
-产物由 GitHub Actions 在 `windows-latest` 上构建（仓库：`jaycabin/auto-repair-safety`，私有）：
+产物由 GitHub Actions 在 `windows-latest` 上构建（公开仓库：[jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)）：
 
 | 文件 | 说明 |
 |---|---|
 | `release/AutoRepairGuard-Setup-1.0.0.exe` | NSIS 安装版，推荐 |
 | `release/AutoRepairGuard-1.0.0-portable.exe` | 便携版，解压即用（首次启动稍慢） |
 | `release/SHA256SUMS.txt` | 校验和 |
+| `release/vc_redist.x64.exe` | Microsoft Visual C++ 2015–2022 x64 运行库（仅在检测组件加载失败时安装） |
 
-- 支持系统：**Windows 10 / 11 x64**；需要可用的显卡/CPU 做本地 ONNX 推理；建议 8GB 以上内存。
+- 支持系统：**Windows 10 / 11 x64**；需要可用的 CPU 做本地 ONNX 推理；建议 8GB 以上内存。
+- 运行前提：ONNX Runtime 原生组件依赖 **Microsoft Visual C++ 2015–2022 x64 运行库**（`VCRUNTIME140.dll` / `MSVCP140.dll`）。多数已安装常见软件的电脑已有；若启动后提示“本地检测组件加载失败”，请运行随附的 `release/vc_redist.x64.exe` 后重启应用。
+- 构建产物下载：Actions 运行页的 **Artifacts → AutoRepairGuard-Windows-x64**，或 [v1.0.0 Release](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)。
 - 本构建**未做代码签名**，首次运行 Windows SmartScreen 可能提示“未知发布者”；请核对 SHA256 后运行。正式对外分发前建议采购代码签名证书。
 - 用 GitHub Actions 的构建记录和产物链接见 [docs/BUILD.md](docs/BUILD.md)。
 
@@ -104,7 +123,7 @@ React 渲染进程：实时监控 / 事件中心 / 规则与区域 / 设置
 环境要求：Node.js 22+（开发时可用 24），npm；Windows 打包在 GitHub Actions 上完成。
 
 ```bash
-npm install                          # 本地开发可设置 ELECTRON_SKIP_BINARY_DOWNLOAD=1 跳过 Electron 下载
+npm install                          # Electron 45 在首次运行/构建时按需下载对应平台的二进制
 npm run dev                          # Vite + 浏览器 mock 模式：http://127.0.0.1:5173
 npm run typecheck                    # TypeScript 检查
 npm test                             # Vitest：规则、存储、YOLO 后处理、ONNX 样例推理
@@ -119,12 +138,13 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 
 ### GitHub Actions 构建
 
-工作流：[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml)
+工作流：[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml)（Actions 页面名称：**Build Windows EXE**）
 
 - 触发：push 到 `main`、手动 `workflow_dispatch`；
 - 步骤：Node 22 + `npm ci` → `npm run typecheck` → `npm test` → `npm run build` → electron-builder NSIS/portable → 校验产物/生成 SHA256SUMS → `actions/upload-artifact`；
 - Windows 冒烟测试（Playwright Electron）如环境允许会运行；细节见 [docs/BUILD.md](docs/BUILD.md)；
-- 首次运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 选择 run → 下载 artifacts。
+- 首次运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 选择 run → 下载 artifacts；无需登录即可下载公开仓库的 artifact（或 Release 资产）。
+- 仓库已设为公开：原私有仓库的 GitHub Actions 被账号账单/额度拦截，公开仓库使用标准 runner 可正常构建；代码与模型均来自公开来源、未包含敏感数据或凭证。
 
 ---
 

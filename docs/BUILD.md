@@ -4,7 +4,7 @@
 Windows 安装版与便携版 exe，以及本地如何复现各步骤、如何排错。README 的“构建与发布”章节
 可引用本文档。
 
-- 仓库：`jaycabin/auto-repair-safety`（私有）
+- 仓库：[jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)（公开）
 - 流水线：`.github/workflows/build-windows.yml`
 - 打包配置：`electron-builder.yml`
 - 目标平台：Windows 10/11 x64（NSIS 安装版 + portable 便携版，均为**未签名** exe）
@@ -24,7 +24,7 @@ Windows 安装版与便携版 exe，以及本地如何复现各步骤、如何�
 | 校验和 | `release/SHA256SUMS.txt`（`sha256sum` 格式，只含上面两个 exe） |
 | 下载产物 | Actions artifact **`AutoRepairGuard-Windows-x64`** |
 | 冒烟报告 | Actions artifact **`electron-smoke-report`**（失败时也有报告/截图；可能为空） |
-| Workflow 超时 | 整个 job 45 分钟；`npm ci` 15、测试 20、打包 25、冒烟各 12 分钟 |
+| Workflow 超时 | 整个 job 60 分钟；`npm ci` 15、测试 20、打包 25、冒烟各 12 分钟 |
 
 安装包/便携版均为**未签名** exe，首次运行可能触发 Windows SmartScreen 提示，见 §8。
 
@@ -43,13 +43,13 @@ Windows 安装版与便携版 exe，以及本地如何复现各步骤、如何�
 7. **Electron 冒烟（dev 运行时，可失败）**：`node scripts/smoke-electron.mjs`（UI 启动 + 真实检测链路）。
 8. `npx electron-builder --win nsis portable --x64 --publish never` — 生成两个 exe。
 9. `node scripts/ci-finalize-artifacts.mjs` — 校验产物布局与运行时依赖，写 `release/SHA256SUMS.txt`。
-10. **Electron 冒烟（打包后的 win-unpacked，可失败）**：`node scripts/smoke-electron.mjs --packaged`（UI 启动 + 真实检测链路 + 打包资源路径）。
-11. 上传 artifact `AutoRepairGuard-Windows-x64`（两个 exe + `SHA256SUMS.txt`，`if-no-files-found: error`）。
+10. 上传 artifact `AutoRepairGuard-Windows-x64`（两个 exe + `SHA256SUMS.txt`，`if-no-files-found: error`）——先于打包后冒烟上传，保证冒烟异常时 exe 仍已可下载。
+11. **Electron 冒烟（打包后的 win-unpacked，可失败）**：`node scripts/smoke-electron.mjs --packaged`（UI 启动 + 真实检测链路 + 打包资源路径）。
 12. 上传 `electron-smoke-report`（`if: always()`，`if-no-files-found: ignore`）。
 
 说明：
 
-- 第 7、10 步设置了 `continue-on-error: true`，**冒烟失败不会阻断 exe 产出**；详见 §6。
+- 第 7、11 步设置了 `continue-on-error: true`，**冒烟失败不会阻断 exe 产出**；详见 §6。
 - 不创建 GitHub Release、不引用任何 secrets；tag 发布为可选项（§9）。
 - 打包使用 `--publish never`，不尝试上传发布。
 - `package.json` 里的 `dist:win` 脚本（`npm run build && electron-builder --win nsis portable --publish never`）
@@ -178,7 +178,7 @@ node scripts/smoke-electron.mjs --packaged # 可选：打包产物冒烟
 ### 5.3 从 Actions 下载产物
 
 在 Actions 页面选择工作流 **Build Windows EXE** 并运行成功后，在运行详情页的 **Artifacts** 区域下载 `AutoRepairGuard-Windows-x64`。
-使用 GitHub CLI（需要已登录且有该私有仓库权限）：
+使用 GitHub CLI（公开仓库；建议先 `gh auth login` 以保证 API 配额）：
 
 ```bash
 gh run list --workflow build-windows.yml --limit 5
@@ -369,7 +369,7 @@ detect 失败/onnxruntime DLL 加载错误）。
 | 报 `packaged runtime probe failed` | `resources/app/node_modules` 内 onnxruntime-node/ffmpeg-static 或其依赖缺失，或模型无法加载；看 probe 的 stderr。常见原因是依赖被 `files` 排除规则误伤或新增了未打进包的 external 依赖。 |
 | 报 `packaged onnxruntime-node still contains Linux/macOS binaries` | 只是 `[note]`（不失败）：`files` 的平台排除规则未生效，产物偏大；检查排除模式与 electron-builder 版本。 |
 | 打包超时 / 上传缓慢 | 产物较大（Electron + ffmpeg + onnxruntime + 模型 + 渲染依赖，未压缩约数百 MB）。workflow 已延长打包超时并对 exe 关闭额外压缩；若持续超时，先看日志卡在哪一步（常见是下载网络或杀毒扫描）。 |
-| Actions 未触发 | 确认推送到 `main`（workflow 只监听 `main`）或使用 Actions 页面 **Run workflow**；仓库为私有，需有 Actions 权限。 |
+| Actions 未触发 | 确认推送到 `main`（workflow 只监听 `main`）或使用 Actions 页面 **Run workflow**；仓库为公开。 |
 | 冒烟步骤显示失败但 job 成功 | 预期行为：`continue-on-error: true`。到 artifacts 下载 `electron-smoke-report` 查看原因；确认 runner GUI 支持后再改为阻断（§6）。 |
 
 ---

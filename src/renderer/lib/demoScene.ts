@@ -1034,7 +1034,7 @@ export function renderDemoScene(
 ): void {
   const bg = getBackground();
   ctx.save();
-  ctx.clearRect(0, 0, width, height);
+  // 背景为不透明整帧画面，直接覆盖上一帧，避免先 clearRect 造成截图/合成时出现空白闪帧
   ctx.scale(width / DEMO_W, height / DEMO_H);
   ctx.drawImage(bg, 0, 0);
   const actors = getDemoActors(nowMs, zones ?? []);

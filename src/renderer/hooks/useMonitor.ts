@@ -375,15 +375,19 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     let stopped = false;
     const draw = () => {
       if (stopped) return;
-      const canvas = demoCanvasRef.current;
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          if (canvas.width !== DEMO_W) canvas.width = DEMO_W;
-          if (canvas.height !== DEMO_H) canvas.height = DEMO_H;
-          renderDemoScene(ctx, DEMO_W, DEMO_H, Date.now(), cameraRef.current?.zones ?? []);
-          demoPaintedRef.current = true;
+      try {
+        const canvas = demoCanvasRef.current;
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            if (canvas.width !== DEMO_W) canvas.width = DEMO_W;
+            if (canvas.height !== DEMO_H) canvas.height = DEMO_H;
+            renderDemoScene(ctx, DEMO_W, DEMO_H, Date.now(), cameraRef.current?.zones ?? []);
+            demoPaintedRef.current = true;
+          }
         }
+      } catch {
+        // 单帧绘制异常不应终止演示循环；下一帧会重新尝试
       }
       raf = window.requestAnimationFrame(draw);
     };

@@ -43,7 +43,7 @@ jobs:
   build-windows:
     name: Windows x64 build & package
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -110,14 +110,6 @@ jobs:
         timeout-minutes: 10
         run: node scripts/ci-finalize-artifacts.mjs
 
-      - name: Smoke test packaged app (UI + real detection, non-blocking)
-        id: smoke-packaged
-        continue-on-error: true
-        timeout-minutes: 12
-        env:
-          SMOKE_LABEL: packaged
-        run: node scripts/smoke-electron.mjs --packaged
-
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -130,6 +122,14 @@ jobs:
           retention-days: 30
           # The installers are already 7z-compressed; skip extra gzip work.
           compression-level: 0
+
+      - name: Smoke test packaged app (UI + real detection, non-blocking)
+        id: smoke-packaged
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          SMOKE_LABEL: packaged
+        run: node scripts/smoke-electron.mjs --packaged
 
       - name: Upload Electron smoke report
         if: always()

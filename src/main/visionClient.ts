@@ -9,6 +9,19 @@ interface PendingRequest {
   timeout: NodeJS.Timeout;
 }
 
+/** 将底层加载错误翻译成用户可执行的中文提示。 */
+function friendlyVisionError(raw: string): Error {
+  if (/MSVCP140|VCRUNTIME140|vcruntime140|DLL load failed|specified module could not be found|找不到指定的模块/i.test(raw)) {
+    return new Error(
+      '本地检测组件加载失败：目标电脑可能缺少 Microsoft Visual C++ 2015–2022 运行库（VCRUNTIME140/MSVCP140）。请先安装 release/vc_redist.x64.exe，然后重启应用。',
+    );
+  }
+  if (/initialization failed/i.test(raw)) {
+    return new Error(`检测模型初始化失败：${raw.replace(/^Vision worker initialization failed:\s*/i, '')}`);
+  }
+  return new Error(raw);
+}
+
 /**
  * 与视觉 worker 的通信客户端：单 worker、请求队列、超时/崩溃/初始化失败后可自动重建。
  */
@@ -78,10 +91,11 @@ export class VisionClient {
         pending.resolve(message.result);
         return;
       }
-      const error = new Error(message.error || '视觉推理失败');
+      const rawMessage = message.error || '视觉推理失败';
+      const error = friendlyVisionError(rawMessage);
       // 模型初始化失败是“粘性”的：worker 的 engineReady 不会重试。回收 worker，
       // 下一次请求时重新创建并加载模型（例如杀毒软件短暂占用 DLL 后恢复）。
-      if (/initialization failed/i.test(message.error || '')) {
+      if (/initialization failed/i.test(rawMessage)) {
         this.dropWorker(worker, error);
       } else {
         pending.reject(error);
@@ -91,7 +105,8 @@ export class VisionClient {
       console.error('[vision] worker error:', error);
       if (this.worker === worker) {
         this.worker = null;
-        this.failPending(new Error(`视觉服务异常: ${error.message}`));
+        const friendly = friendlyVisionError(error.message);
+        this.failPending(friendly.message.startsWith('本地检测组件加载失败') ? friendly : new Error(`视觉服务异常: ${error.message}`));
       }
     });
     worker.on('exit', (code) => {
