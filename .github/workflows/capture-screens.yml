@@ -1,0 +1,111 @@
+# Capture screenshots of every page from the real packaged Windows app.
+#
+# This workflow does not rebuild the app: it downloads the existing
+# AutoRepairGuard-Windows-x64 artifact from an earlier Build Windows EXE run,
+# installs it silently on the Windows runner, then runs the installed exe
+# through Playwright's Electron launcher while feeding it a real local video
+# and a seeded zone config. The resulting screenshots + report are uploaded as
+# the `app-screenshots` artifact.
+#
+# Triggered on pushes to the capture-screens branch (for iteration) and manually
+# via workflow_dispatch. The normal build workflow is unaffected.
+name: Capture Windows App Screenshots
+
+on:
+  push:
+    branches:
+      - capture-screens-v11
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build run ID whose AutoRepairGuard-Windows-x64 artifact should be installed
+        required: true
+        default: "51079780772"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  capture:
+    name: Capture real app screenshots
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout capture tooling
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Playwright launcher dependency
+        timeout-minutes: 10
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download the built Windows artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: AutoRepairGuard-Windows-x64
+          run-id: ${{ github.event.inputs.run_id || '51079780772' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: downloadable
+
+      - name: Install the packaged app silently
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem -Path 'downloadable' -Filter 'AutoRepairGuard-Setup-*.exe' | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $installer) { throw 'Installer not found in downloadable/' }
+          Write-Host "installer: $($installer.FullName)"
+
+          $target = 'C:\ar-capture-app'
+          if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+          $installerArgs = @('/S', "/D=$target")
+          $proc = Start-Process -FilePath $installer.FullName -ArgumentList $installerArgs -Wait -PassThru
+          Write-Host "installer exit code: $($proc.ExitCode)"
+          Start-Sleep -Milliseconds 800
+
+          function Find-AppExe([string]$rootPath) {
+            if (-not (Test-Path $rootPath)) { return $null }
+            return Get-ChildItem -Path $rootPath -Recurse -Filter '*.exe' -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -notmatch 'uninstall|unins|elevate|crashpad|squirrel' } |
+              Select-Object -First 1
+          }
+
+          $exe = Find-AppExe $target
+          if (-not $exe) {
+            foreach ($rootPath in @((Join-Path $env:LOCALAPPDATA 'Programs'), 'C:\Program Files', 'C:\Program Files (x86)')) {
+              if (-not (Test-Path $rootPath)) { continue }
+              $candidate = Get-ChildItem -Path $rootPath -Recurse -Filter '安修卫士.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($candidate) { $exe = $candidate; break }
+            }
+          }
+          if (-not $exe) {
+            Get-ChildItem -Path $target -Recurse -ErrorAction SilentlyContinue | Select-Object FullName | Out-String | Write-Host
+            throw 'App executable not found after silent install'
+          }
+          Write-Host "app executable: $($exe.FullName)"
+          "CAPTURE_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          # The app takes a single-instance lock; make sure any finish-page launch is gone.
+          Get-Process | Where-Object { $_.ProcessName -match '安修|AutoRepair' } | Stop-Process -Force -ErrorAction SilentlyContinue
+
+      - name: Capture every page from the running packaged app
+        timeout-minutes: 15
+        env:
+          CAPTURE_LABEL: packaged
+          CAPTURE_VIDEO: tests/fixtures/sample-ppe-loop.webm
+        run: node scripts/capture-screens.mjs
+
+      - name: Upload screenshots and capture report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-screenshots
+          path: test-results/app-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
