@@ -7,7 +7,7 @@ import type {
   Zone,
   ZoneKind,
 } from '../../shared/types';
-import { ZONE_KIND_LABEL, clamp } from '../lib/format';
+import { clamp } from '../lib/format';
 import { polygonCentroid } from '../lib/demoScene';
 
 type Tone = 'ok' | 'warn' | 'low' | 'danger' | 'unknown';
@@ -119,7 +119,6 @@ export function LiveOverlay({
   editing,
   draftPoints,
   editKind,
-  editName,
 }: {
   frameSize: { width: number; height: number };
   persons: PersonAnalysis[];
@@ -128,14 +127,12 @@ export function LiveOverlay({
   editing: boolean;
   draftPoints: NormalizedPoint[];
   editKind: ZoneKind;
-  editName: string;
 }) {
   const width = frameSize.width || 1280;
   const height = frameSize.height || 720;
   const draftPointsAttr = draftPoints
     .map((p) => `${clamp(p.x, 0, 1) * width},${clamp(p.y, 0, 1) * height}`)
     .join(' ');
-  const zoneLabel = ZONE_KIND_LABEL[editKind];
 
   return (
     <div className={`live-overlay ${editing ? 'is-editing' : ''}`}>
@@ -273,15 +270,6 @@ export function LiveOverlay({
           ))
         : null}
 
-      {editing ? (
-        <div className="edit-stage-hint">
-          {draftPoints.length === 0
-            ? '点击画面依次添加多边形顶点（至少 3 个）'
-            : draftPoints.length < 3
-              ? `已添加 ${draftPoints.length} 个顶点，至少还需 ${3 - draftPoints.length} 个`
-              : `已添加 ${draftPoints.length} 个顶点 · 保存后生效（${zoneLabel}${editName.trim() ? ` · ${editName.trim()}` : ''}）`}
-        </div>
-      ) : null}
     </div>
   );
 }

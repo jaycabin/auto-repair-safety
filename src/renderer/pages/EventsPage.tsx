@@ -11,7 +11,6 @@ import {
   RotateCcw,
   Save,
   Trash2,
-  TriangleAlert,
   UserRound,
 } from 'lucide-react';
 import { RULE_KEYS, RULE_META } from '../../shared/defaults';
@@ -260,7 +259,6 @@ export function EventsPage({
     <div className="page events-page" data-testid="page-events">
       <PageHeader
         title="事件中心"
-        description="核对告警并记录现场处置；只保留触发时刻的快照与必要检测信息。"
         actions={
           <>
             <button
@@ -364,7 +362,6 @@ export function EventsPage({
             <h2>
               事件列表 <span className="head-count">{filtered.length}</span>
             </h2>
-            <span>按触发时间倒序</span>
           </header>
 
           {loading && sorted.length === 0 ? (
@@ -376,11 +373,6 @@ export function EventsPage({
             <EmptyState
               icon={History}
               title={error ? '事件读取失败' : '还没有事件'}
-              description={
-                error
-                  ? '请检查主进程与事件存储，然后点击重试。'
-                  : '在实时画面开始监测后，触发规则并达到确认时长的事件会保存在本机，并附带一帧事件快照。'
-              }
               action={
                 error ? (
                   <button
@@ -403,7 +395,6 @@ export function EventsPage({
             <EmptyState
               icon={History}
               title="没有符合筛选条件的事件"
-              description="调整类型或状态筛选，查看其他事件。"
               action={
                 <button type="button" className="btn btn-outline" onClick={resetFilters}>
                   重置筛选
@@ -468,11 +459,6 @@ export function EventsPage({
             <EmptyState
               icon={ImageOff}
               title={sorted.length === 0 ? '暂无可查看的事件' : '选择一条事件查看详情'}
-              description={
-                sorted.length === 0
-                  ? '事件生成后，可在这里查看快照、核对信息并确认或标记误报。'
-                  : '点击左侧列表中的事件，查看快照与完整信息。'
-              }
             />
           ) : (
             <article className="event-case-inner">
@@ -534,7 +520,7 @@ export function EventsPage({
                   </div>
                   <div>
                     <dt>快照文件</dt>
-                    <dd className="mono">{selected.snapshotFile || '—（随事件保存在本机）'}</dd>
+                    <dd className="mono">{selected.snapshotFile || '—'}</dd>
                   </div>
                 </dl>
 
@@ -552,7 +538,6 @@ export function EventsPage({
                     rows={3}
                     value={note}
                     onChange={(event) => setNote(event.target.value.slice(0, 300))}
-                    placeholder="填写现场核实情况（可选）：已提醒当事人、误报原因、处置结果等"
                     disabled={reviewBusy !== null}
                   />
                   <div className="review-actions">
@@ -638,10 +623,6 @@ export function EventsPage({
                       <ReviewBadge status={selected.reviewStatus} />
                     </span>
                   </div>
-                  <p className="review-hint">
-                    <TriangleAlert size={12} aria-hidden="true" />
-                    系统只做检测、提醒与留证，不自动处罚；请由现场人员核实后确认或标记误报。
-                  </p>
                 </div>
               </div>
             </article>

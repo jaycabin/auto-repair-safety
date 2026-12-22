@@ -450,7 +450,6 @@ export function LivePage({
                     保存
                   </button>
                 </div>
-                <p className="more-note">名称会出现在告警与事件记录中。</p>
               </section>
 
               {isDemo ? (
@@ -474,7 +473,6 @@ export function LivePage({
                       );
                     })}
                   </div>
-                  <p className="more-note">画面、检测框与告警均为模拟数据；点击可生成一条告警验证提醒流程。</p>
                 </section>
               ) : null}
 
@@ -590,7 +588,6 @@ export function LivePage({
               >
                 <RefreshCw size={15} aria-hidden="true" />
               </button>
-              {monitor.running ? <span className="source-note">切换设备会自动重连</span> : null}
             </>
           ) : null}
 
@@ -610,9 +607,7 @@ export function LivePage({
                   <Film size={13} aria-hidden="true" />
                   {monitor.fileName}
                 </span>
-              ) : (
-                <span className="source-note">支持 MP4 / WebM 等格式；文件仅在本机读取。</span>
-              )}
+              ) : null}
             </>
           ) : null}
 
@@ -641,9 +636,7 @@ export function LivePage({
                 <span className="source-note">
                   {monitor.rtspFrame ? '视频流已连接' : '等待视频帧…'}
                 </span>
-              ) : (
-                <span className="source-note">本机 FFmpeg 解码</span>
-              )}
+              ) : null}
             </>
           ) : null}
         </div>
@@ -676,7 +669,6 @@ export function LivePage({
             <InlineNotice tone="warning">
               <strong>检测异常：</strong>
               {monitor.detectError}
-              <span className="notice-hint"> 检测结果可能不是最新，请检查主进程与模型文件。</span>
             </InlineNotice>
           ) : null}
         </div>
@@ -750,7 +742,6 @@ export function LivePage({
                 editing={editing}
                 draftPoints={draftPoints}
                 editKind={editKind}
-                editName={editName}
               />
             ) : null}
 
@@ -760,23 +751,9 @@ export function LivePage({
                   <div className="stage-starting">
                     <Spinner size={26} />
                     <span>正在连接视频源…</span>
-                    <small>首次加载模型可能需要几秒，请稍候</small>
                   </div>
                 ) : (
-                  <EmptyState
-                    icon={MonitorPlay}
-                    title="选择视频源开始监测"
-                    description={
-                      <>
-                        当前为<strong>{monitor.sourceLabel}</strong>。点击上方「开始监测」后，检测框与区域会叠加在画面上。
-                        <span className="empty-subline">
-                          {isDemo
-                            ? '演示模式使用合成画面与模拟检测。'
-                            : '数据只保存在本机，不录制连续视频。'}
-                        </span>
-                      </>
-                    }
-                  />
+                  <EmptyState icon={MonitorPlay} title="尚未开始监测" />
                 )}
               </div>
             ) : null}
@@ -847,10 +824,7 @@ export function LivePage({
             <div className="zone-edit-row zone-edit-row-actions">
               <span className="zone-edit-hint">
                 <MousePointer2 size={13} aria-hidden="true" />
-                {draftPoints.length < 3
-                  ? '在画面上依次点击添加多边形顶点；至少 3 个顶点后可保存。'
-                  : '顶点已足够，可继续添加或点击「保存区域」。保存后立即生效。'}
-                <span className="zone-edit-hint-muted"> Esc 取消 · Backspace 撤销上一点</span>
+                点击画面添加顶点
               </span>
               <div className="zone-edit-actions">
                 <button
@@ -918,7 +892,6 @@ export function LivePage({
                 跌倒 / 禁区
               </span>
             </div>
-            <span className="stage-hint">无法判定不告警 · 疑似跌倒需人工确认</span>
           </div>
         )}
       </section>

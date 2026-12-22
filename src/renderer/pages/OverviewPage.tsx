@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrowRight, Camera, Clock3, RefreshCw } from 'lucide-react';
 import { RULE_KEYS, RULE_META } from '../../shared/defaults';
-import type { CameraProfile, EventRecord } from '../../shared/types';
+import type { EventRecord } from '../../shared/types';
 import type { PageKey } from '../appTypes';
 import type { MonitorController } from '../hooks/useMonitor';
 import { RollingNumber } from '../components/RollingNumber';
@@ -29,7 +29,6 @@ export interface OverviewPageProps {
   error: string | null;
   onRefresh: () => void;
   monitor: Pick<MonitorController, 'running' | 'starting' | 'sourceLabel'>;
-  camera: CameraProfile;
   navigate: (page: PageKey) => void;
   onOpenEvent: (id: string) => void;
 }
@@ -71,7 +70,6 @@ export function OverviewPage({
   error,
   onRefresh,
   monitor,
-  camera,
   navigate,
   onOpenEvent,
 }: OverviewPageProps) {
@@ -155,7 +153,7 @@ export function OverviewPage({
               : heroState === 'starting'
                 ? '正在启动监控'
                 : heroState === 'live'
-                  ? '实时监控中'
+                  ? '暂无待处理告警'
                   : '尚未开始监控'}
           </h2>
 
@@ -174,15 +172,7 @@ export function OverviewPage({
                 <span>规则：{ruleMeta(currentAlert.type).label}</span>
               </div>
             </>
-          ) : (
-            <p className="hero-message">
-              {heroState === 'starting'
-                ? '正在连接视频源并加载本地模型，请稍候。'
-                : heroState === 'live'
-                  ? `${camera.name} · ${monitor.sourceLabel} · 画面、检测框与区域叠加在实时画面中查看。`
-                  : '从实时画面选择视频源开始检测；告警、快照与复核记录只保存在本机。'}
-            </p>
-          )}
+          ) : null}
         </div>
 
         <div className="hero-actions" key={`${heroKey}-actions`}>

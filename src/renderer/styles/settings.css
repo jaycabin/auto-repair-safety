@@ -345,6 +345,27 @@
   line-height: 1.55;
 }
 
+.about-licenses {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.about-licenses > strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.about-licenses p {
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
 .about-meta {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

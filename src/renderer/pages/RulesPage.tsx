@@ -5,7 +5,6 @@ import {
   ChevronDown,
   CircleAlert,
   Crosshair,
-  Info,
   MapPin,
   RotateCcw,
   Save,
@@ -19,7 +18,6 @@ import {
   RULE_KEYS,
   RULE_META,
   SENSITIVITY_LABELS,
-  THRESHOLDS,
   cloneRules,
 } from '../../shared/defaults';
 import type {
@@ -117,7 +115,6 @@ function generalEqual(a: GeneralSettings, b: GeneralSettings): boolean {
 export interface RulesPageProps {
   config: AppConfig;
   camera: CameraProfile;
-  isDemo: boolean;
   liveReady: boolean;
   notify: (kind: ToastKind, message: string) => void;
   saveConfig: (next: AppConfig) => Promise<AppConfig>;
@@ -130,7 +127,6 @@ const SENSITIVITY_OPTIONS: Sensitivity[] = ['low', 'standard', 'high'];
 export function RulesPage({
   config,
   camera,
-  isDemo,
   liveReady,
   notify,
   saveConfig,
@@ -281,7 +277,6 @@ export function RulesPage({
     <div className="page rules-page" data-testid="page-rules">
       <PageHeader
         title="规则与区域"
-        description="开关检测规则，调整确认与冷却时间；划定禁区与车下作业区。"
         actions={
           dirty ? (
             <>
@@ -361,11 +356,6 @@ export function RulesPage({
           区域
           <span className="tab-count">{camera.zones.length}</span>
         </button>
-        <span className="rules-tab-note">
-          {activeTab === 'rules'
-            ? '条件持续达到确认时长后生成事件；冷却时间内不重复提醒。'
-            : '绘制在实时画面中进行；区域随当前摄像头保存。'}
-        </span>
       </div>
 
       {activeTab === 'rules' ? (
@@ -379,7 +369,6 @@ export function RulesPage({
             <header className="sheet-head">
               <h2>检测规则</h2>
               <span className="head-count">5</span>
-              <span className="sheet-head-note">关闭某条规则后不再生成事件；实时画面仍显示检测状态。</span>
             </header>
 
             <div className="rule-table" role="table" aria-label="检测规则配置">
@@ -408,7 +397,6 @@ export function RulesPage({
                       </span>
                       <span className="rule-text">
                         <span className="rule-label">{meta.label}</span>
-                        <span className="rule-desc">{meta.description}</span>
                       </span>
                     </div>
 
@@ -469,12 +457,6 @@ export function RulesPage({
                 );
               })}
             </div>
-            <div className="sheet-note">
-              <Info size={13} aria-hidden="true" />
-              <span>
-                确认时长 0.2–15 秒，冷却时长 1–600 秒。默认提醒强度由规则类型决定：跌倒、禁区为高，安全帽、反光背心为中，手机为低。
-              </span>
-            </div>
           </section>
 
           <details className="sheet advanced-sheet">
@@ -491,14 +473,10 @@ export function RulesPage({
             <div className="advanced-body">
           <div className="general-grid">
             <div className="general-block">
-              <h3 className="block-title">
-                检测灵敏度
-                <span className="block-hint">越高越灵敏，误报可能增加</span>
-              </h3>
+              <h3 className="block-title">检测灵敏度</h3>
               <div className="sensitivity-options" role="radiogroup" aria-label="检测灵敏度">
                 {SENSITIVITY_OPTIONS.map((option) => {
                   const active = draftGeneral.sensitivity === option;
-                  const threshold = THRESHOLDS[option];
                   return (
                     <button
                       key={option}
@@ -512,13 +490,7 @@ export function RulesPage({
                       <span className="sensitivity-radio" aria-hidden="true">
                         <span className="sensitivity-dot" />
                       </span>
-                      <span className="sensitivity-body">
-                        <span className="sensitivity-title">{SENSITIVITY_LABELS[option]}</span>
-                        <span className="sensitivity-desc">
-                          人员 {threshold.person.toFixed(2)} · PPE {threshold.ppe.toFixed(2)} · 手机{' '}
-                          {threshold.phone.toFixed(2)} · 姿态 {threshold.pose.toFixed(2)}
-                        </span>
-                      </span>
+                      <span className="sensitivity-title">{SENSITIVITY_LABELS[option]}</span>
                     </button>
                   );
                 })}
@@ -526,10 +498,7 @@ export function RulesPage({
             </div>
 
             <div className="general-block">
-              <h3 className="block-title">
-                分析帧率
-                <span className="block-hint">每秒送入模型的帧数，建议 1–5 FPS</span>
-              </h3>
+              <h3 className="block-title">分析帧率</h3>
               <div className="fps-control">
                 <input
                   type="range"
@@ -559,9 +528,6 @@ export function RulesPage({
                   </span>
                 ))}
               </div>
-              <p className="block-note">
-                帧率越高越及时，但 CPU 占用越高；保存后立即生效，实际帧率受推理耗时影响。
-              </p>
             </div>
           </div>
             </div>
@@ -579,7 +545,6 @@ export function RulesPage({
               <h2>
                 区域管理 <span className="head-count">{camera.zones.length}</span>
               </h2>
-              <span className="sheet-head-note">禁区触发闯入告警；车下作业区抑制「疑似跌倒」。</span>
               <button
                 type="button"
                 className="btn btn-sm btn-outline"
@@ -599,7 +564,6 @@ export function RulesPage({
               <EmptyState
                 icon={MapPin}
                 title="尚未设置区域"
-                description="在实时画面点击「编辑区域」，依次点选多边形顶点，即可划出禁区或车下作业区。"
                 action={
                   <button type="button" className="btn btn-outline" onClick={onEditZones}>
                     <Crosshair size={14} aria-hidden="true" />
@@ -661,34 +625,6 @@ export function RulesPage({
           </section>
         </div>
       )}
-
-      <details className="rules-explainer">
-        <summary>判定与边界说明</summary>
-        <div className="rules-explainer-body">
-        <ul className="explain-list">
-          <li>
-            <strong>可见性门控：</strong>头部或躯干不可见、人物过小时显示「无法判定」，不会因为未检出 PPE 而告警。
-          </li>
-          <li>
-            <strong>车下作业区：</strong>人员位于车下作业区且姿态为躺地时，不触发「疑似跌倒」告警；其他规则仍按条件判定。
-          </li>
-          <li>
-            <strong>禁区：</strong>人员脚点进入已启用的禁区多边形，并持续达到确认时长后生成告警。
-          </li>
-          <li>
-            <strong>确认与冷却：</strong>条件消失后计时复位；同一人员与同一规则在冷却时间内不重复生成事件。
-          </li>
-          <li>
-            <strong>演示基线与调优：</strong>公开模型未在汽修场地训练，当前阈值为初始经验值，需现场复核与调优后再评估效果。
-          </li>
-        </ul>
-        <p className="explain-foot">
-          {isDemo
-            ? '演示模式使用模拟人员，不计入真实准确率。'
-            : '所有数据仅保存在本机；不接入云端，不做人脸识别。'}
-        </p>
-        </div>
-      </details>
 
       <ConfirmDialog
         open={pendingDelete !== null}

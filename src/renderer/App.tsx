@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  FlaskConical,
-  LoaderCircle,
-  RefreshCw,
-  ShieldCheck,
-  TriangleAlert,
-} from 'lucide-react';
+import { LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { APP_NAME, RULE_META, normalizeConfig } from '../shared/defaults';
 import type {
   AppConfig,
@@ -38,12 +32,10 @@ function readPageFromHash(): PageKey {
 }
 
 function BootScreen({
-  isDemo,
   bootError,
   booting,
   onRetry,
 }: {
-  isDemo: boolean;
   bootError: string | null;
   booting: boolean;
   onRetry: () => void;
@@ -57,7 +49,6 @@ function BootScreen({
           </span>
           <div>
             <div className="boot-name">{APP_NAME}</div>
-            <div className="boot-tag">汽修场安全值班台</div>
           </div>
         </div>
 
@@ -87,27 +78,11 @@ function BootScreen({
                 重新加载页面
               </button>
             </div>
-            <p className="boot-hint">
-              若持续失败，请检查主进程日志与数据目录权限（
-              {isDemo ? '当前为浏览器演示模式' : 'Electron 本机模式'}）。
-            </p>
           </div>
         ) : (
           <div className="boot-loading" role="status">
             <LoaderCircle size={18} className="spin" aria-hidden="true" />
             <span>正在加载本地配置与模型信息…</span>
-          </div>
-        )}
-
-        {isDemo ? (
-          <div className="boot-mode">
-            <FlaskConical size={13} aria-hidden="true" />
-            演示模式 · 当前使用内置模拟数据
-          </div>
-        ) : (
-          <div className="boot-mode">
-            <ShieldCheck size={13} aria-hidden="true" />
-            Electron 本机离线模式 · 数据仅保存在本机
           </div>
         )}
       </div>
@@ -406,14 +381,13 @@ export default function App() {
     if (bootError) {
       return (
         <BootScreen
-          isDemo={isDemo}
           bootError={bootError}
           booting={booting}
           onRetry={() => void loadConfig()}
         />
       );
     }
-    return <BootScreen isDemo={isDemo} bootError={null} booting={booting} onRetry={() => void loadConfig()} />;
+    return <BootScreen bootError={null} booting={booting} onRetry={() => void loadConfig()} />;
   }
 
   return (
@@ -447,7 +421,6 @@ export default function App() {
               error={eventsError}
               onRefresh={() => void refreshEvents()}
               monitor={monitor}
-              camera={camera}
               navigate={navigate}
               onOpenEvent={openEventById}
             />
@@ -488,7 +461,6 @@ export default function App() {
             <RulesPage
               config={config}
               camera={camera}
-              isDemo={isDemo}
               liveReady={monitor.running}
               notify={notify}
               saveConfig={persistConfig}

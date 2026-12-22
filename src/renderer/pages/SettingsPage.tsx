@@ -2,16 +2,11 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
   BadgeCheck,
-  CloudOff,
   Database,
   FolderOpen,
   HardDrive,
-  Info,
-  Lock,
   ScanLine,
-  ShieldCheck,
   Speech,
-  TriangleAlert,
   Volume2,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -44,26 +39,10 @@ const REMINDER_ROWS: Array<{
   key: ReminderKey;
   icon: LucideIcon;
   title: string;
-  desc: string;
 }> = [
-  {
-    key: 'audioEnabled',
-    icon: Volume2,
-    title: '提示音',
-    desc: '事件触发时播放 Web Audio 实时合成的提示音；高/中/低优先级使用不同节奏，无外部音频文件。',
-  },
-  {
-    key: 'speechEnabled',
-    icon: Speech,
-    title: '中文语音播报',
-    desc: '通过系统 SpeechSynthesis 播报中文提醒。语音引擎不可用或被策略拦截时静默降级，仅保留提示音。',
-  },
-  {
-    key: 'showSkeleton',
-    icon: ScanLine,
-    title: '骨架叠加',
-    desc: '在实时画面中叠加 17 个关键点骨架，便于观察姿态与遮挡情况；关闭后只显示人员框与中文状态标签。',
-  },
+  { key: 'audioEnabled', icon: Volume2, title: '提示音' },
+  { key: 'speechEnabled', icon: Speech, title: '中文语音播报' },
+  { key: 'showSkeleton', icon: ScanLine, title: '骨架叠加' },
 ];
 
 function platformLabel(platform: string): string {
@@ -114,26 +93,26 @@ export function SettingsPage({
 
   const handleTestTone = () => {
     if (!general.audioEnabled) {
-      notify('info', '请先开启「提示音」后再试听。');
+      notify('info', '请先开启「提示音」。');
       return;
     }
     playAlertTone('high', true);
-    notify('info', '已播放高优先级提示音（Web Audio 合成）。');
+    notify('info', '正在播放提示音。');
   };
 
   const handleTestSpeech = () => {
     if (!general.speechEnabled) {
-      notify('info', '请先开启「中文语音播报」后再试听。');
+      notify('info', '请先开启「中文语音播报」。');
       return;
     }
     speakAlert('检测到疑似人员跌倒，请立即查看。', true);
-    notify('info', '已请求中文语音播报；若系统没有可用语音引擎，将静默降级。');
+    notify('info', '正在播放语音提醒。');
   };
 
   const handleOpenDir = async () => {
     if (openingDir) return;
     if (isDemo) {
-      notify('info', '演示模式没有本地数据目录；配置保存在浏览器 localStorage，事件与快照仅保存在当前页面内存。');
+      notify('info', '演示模式没有本地数据目录。');
       return;
     }
     setOpeningDir(true);
@@ -149,16 +128,12 @@ export function SettingsPage({
 
   return (
     <div className="page settings-page" data-testid="page-settings">
-      <PageHeader
-        title="系统设置"
-        description="提醒方式、本机数据、模型来源与使用边界。"
-      />
+      <PageHeader title="系统设置" />
 
       <div className="settings-column">
         <section className="sheet reveal" style={{ '--i': 0 } as CSSProperties} aria-label="提醒与叠加">
           <header className="sheet-head">
             <h2>提醒与叠加</h2>
-            <span className="sheet-head-note">开关即时保存到配置</span>
           </header>
           <div className="setting-list">
             {REMINDER_ROWS.map((row) => {
@@ -177,7 +152,6 @@ export function SettingsPage({
                         {checked ? '已开启' : '已关闭'}
                       </span>
                     </span>
-                    <span className="setting-desc">{row.desc}</span>
                   </span>
                   <Toggle
                     checked={checked}
@@ -197,7 +171,7 @@ export function SettingsPage({
               className="btn btn-sm btn-outline"
               onClick={handleTestTone}
               disabled={!general.audioEnabled}
-              title={general.audioEnabled ? '播放高优先级合成提示音' : '提示音已关闭'}
+              title={general.audioEnabled ? '试听提示音' : '提示音已关闭'}
             >
               <Volume2 size={14} aria-hidden="true" />
               提示音
@@ -207,41 +181,31 @@ export function SettingsPage({
               className="btn btn-sm btn-outline"
               onClick={handleTestSpeech}
               disabled={!general.speechEnabled}
-              title={general.speechEnabled ? '播报示例中文提醒' : '中文语音已关闭'}
+              title={general.speechEnabled ? '试听中文语音' : '中文语音已关闭'}
             >
               <Speech size={14} aria-hidden="true" />
               语音
             </button>
-            <span className="setting-tests-hint">仅在本机播放，不录音、不上传。</span>
           </div>
         </section>
 
-        <section className="sheet reveal" style={{ '--i': 1 } as CSSProperties} aria-label="数据与存储">
-          <header className="sheet-head">
-            <h2>数据与存储</h2>
-            <button
-              type="button"
-              data-testid="open-data-dir"
-              className="btn btn-sm btn-outline"
-              onClick={() => void handleOpenDir()}
-              disabled={openingDir}
-              title="在系统文件管理器中打开本机数据目录"
-            >
-              {openingDir ? <Spinner size={14} /> : <FolderOpen size={14} aria-hidden="true" />}
-              打开数据目录
-            </button>
-          </header>
+        {!isDemo ? (
+          <section className="sheet reveal" style={{ '--i': 1 } as CSSProperties} aria-label="数据与存储">
+            <header className="sheet-head">
+              <h2>数据与存储</h2>
+              <button
+                type="button"
+                data-testid="open-data-dir"
+                className="btn btn-sm btn-outline"
+                onClick={() => void handleOpenDir()}
+                disabled={openingDir}
+                title="在系统文件管理器中打开本机数据目录"
+              >
+                {openingDir ? <Spinner size={14} /> : <FolderOpen size={14} aria-hidden="true" />}
+                打开数据目录
+              </button>
+            </header>
 
-          {isDemo ? (
-            <div className="storage-demo">
-              <Info size={15} aria-hidden="true" />
-              <p>
-                <strong>演示模式不写入本地磁盘。</strong>
-                配置保存在浏览器 localStorage，事件与快照仅保留在当前页面内存；真实 Electron
-                模式会保存到下方本机目录。
-              </p>
-            </div>
-          ) : (
             <dl className="path-list">
               <div className="path-row">
                 <dt>
@@ -265,23 +229,8 @@ export function SettingsPage({
                 <dd className="mono">{appInfo?.modelsDir || '—'}</dd>
               </div>
             </dl>
-          )}
-
-          <ul className="privacy-bullets">
-            <li>
-              <Lock size={13} aria-hidden="true" />
-              所有数据仅保存在本机，不接入云端、不上传视频或事件。
-            </li>
-            <li>
-              <CloudOff size={13} aria-hidden="true" />
-              不做人脸识别、不录音、不保留连续录像；只在事件触发时保存一帧快照。
-            </li>
-            <li>
-              <ShieldCheck size={13} aria-hidden="true" />
-              事件由现场人员确认或标记误报；清空事件后，记录与快照一并删除。
-            </li>
-          </ul>
-        </section>
+          </section>
+        ) : null}
 
         <section className="sheet reveal" style={{ '--i': 2 } as CSSProperties} aria-label="模型来源与许可">
           <header className="sheet-head">
@@ -322,27 +271,11 @@ export function SettingsPage({
                       </div>
                       <span className={`license-tag ${agpl ? 'is-agpl' : ''}`}>{model.license}</span>
                     </div>
-                    <p className="model-desc">{model.description}</p>
-                    <p className="model-source">来源：{model.source}</p>
-                    {agpl ? (
-                      <p className="model-warning">
-                        <TriangleAlert size={13} aria-hidden="true" />
-                        AGPL-3.0：正式商业分发前需评估商业授权，或替换为宽松许可模型。
-                      </p>
-                    ) : null}
                   </div>
                 );
               })}
             </div>
           )}
-
-          <p className="sheet-note">
-            <Info size={13} aria-hidden="true" />
-            <span>
-              模型随应用本地打包，推理在本机 CPU 上完成，不联网、不上传画面。许可证与上游来源详见
-              README 与模型说明；本项目用于技术验证，不构成对现场准确率的承诺。
-            </span>
-          </p>
         </section>
 
         <section className="sheet settings-about reveal" style={{ '--i': 3 } as CSSProperties} aria-label="关于与使用边界">
@@ -360,9 +293,6 @@ export function SettingsPage({
             </span>
             <div className="about-copy">
               <div className="about-name">{appInfo?.appName ?? APP_NAME}</div>
-              <p className="about-desc">
-                AutoRepair Guard · 汽修场地人员安全检测与提醒。只做「检测 + 提醒 + 留证」，不自动处罚，不替代现场安全管理。
-              </p>
             </div>
           </div>
 
@@ -388,8 +318,26 @@ export function SettingsPage({
           </dl>
 
           <details className="about-details">
-            <summary>演示基线、隐私与免责声明</summary>
+            <summary>许可、隐私与免责声明</summary>
             <div className="about-details-body">
+              {appInfo?.models.length ? (
+                <div className="about-licenses">
+                  <strong>模型来源与许可</strong>
+                  {appInfo.models.map((model) => (
+                    <p key={model.file}>
+                      {model.name}（{model.file}）：{model.description} 来源：{model.source}。许可：{model.license}。
+                      {/agpl/i.test(model.license)
+                        ? ' AGPL-3.0：正式商业分发前需评估商业授权，或替换为宽松许可模型。'
+                        : ''}
+                    </p>
+                  ))}
+                  <p>
+                    模型随应用本地打包，推理在本机 CPU 上完成，不联网、不上传画面。许可证与上游来源详见
+                    README 与模型说明；本项目用于技术验证，不构成对现场准确率的承诺。
+                  </p>
+                </div>
+              ) : null}
+
               <div className="statement-body">
                 <p>
                   <strong>无现场数据：</strong>本期使用公开模型与公开权重作为冷启动基线，未在汽修车间/检测线数据上训练与验证；所有阈值仅为初始经验值，需现场采集、标注与调优后重新评估。
