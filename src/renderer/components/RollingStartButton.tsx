@@ -1,4 +1,5 @@
 /* Lucian UX/UI Prompt #009 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#009 */
+import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
@@ -38,16 +39,37 @@ export function RollingStartButton({
   onClick,
 }: RollingStartButtonProps) {
   const spoken = starting ? '正在启动监测' : running ? '停止监测' : '开始监测';
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const wasStarting = useRef(starting);
+
+  // A disabled busy button drops focus in Chromium; return it once the monitor is up so
+  // Enter/Space can toggle monitoring again without tabbing back from the top of the page.
+  useEffect(() => {
+    if (wasStarting.current && !starting && restoreFocus.current) {
+      restoreFocus.current = false;
+      if (document.activeElement === document.body) buttonRef.current?.focus();
+    } else if (!starting) {
+      restoreFocus.current = false;
+    }
+    wasStarting.current = starting;
+  }, [starting]);
+
+  const handleClick = () => {
+    restoreFocus.current = document.activeElement === buttonRef.current;
+    onClick();
+  };
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       data-testid="start-monitor"
       className={`lx-start ${running ? 'is-on' : ''} ${starting ? 'is-busy' : ''}`.trim()}
       aria-pressed={running}
       aria-busy={starting}
       title={title}
-      onClick={onClick}
+      onClick={handleClick}
       disabled={disabled}
     >
       <span className="lx-start-fill" aria-hidden="true" />
