@@ -6,7 +6,7 @@
 >
 > 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
-> **当前版本：v1.0.0 MVP** · 最后由 GitHub Actions 构建
+> **当前版本：v1.0.0 MVP** · 由 GitHub Actions 构建（[run #50985052535](https://github.com/jaycabin/auto-repair-safety/actions/runs/50985052535)）· [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)
 
 安修卫士在单台 Windows 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。
 
@@ -53,7 +53,7 @@
 
 - 支持系统：**Windows 10 / 11 x64**；需要可用的 CPU 做本地 ONNX 推理；建议 8GB 以上内存。
 - 运行前提：ONNX Runtime 原生组件依赖 **Microsoft Visual C++ 2015–2022 x64 运行库**（`VCRUNTIME140.dll` / `MSVCP140.dll`）。多数已安装常见软件的电脑已有；若启动后提示“本地检测组件加载失败”，请运行随附的 `release/vc_redist.x64.exe` 后重启应用。
-- 构建产物下载：Actions 运行页的 **Artifacts → AutoRepairGuard-Windows-x64**，或 [v1.0.0 Release](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)。
+- 构建产物下载：推荐直接使用 [v1.0.0 Release](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)（公开直链，含安装版、便携版、校验和、VC++ 运行库与使用说明）；也可在 Actions 运行页下载 artifact `AutoRepairGuard-Windows-x64`（下载 artifact 时 GitHub 可能要求登录）。
 - 本构建**未做代码签名**，首次运行 Windows SmartScreen 可能提示“未知发布者”；请核对 SHA256 后运行。正式对外分发前建议采购代码签名证书。
 - 用 GitHub Actions 的构建记录和产物链接见 [docs/BUILD.md](docs/BUILD.md)。
 
@@ -143,8 +143,15 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - 触发：push 到 `main`、手动 `workflow_dispatch`；
 - 步骤：Node 22 + `npm ci` → `npm run typecheck` → `npm test` → `npm run build` → electron-builder NSIS/portable → 校验产物/生成 SHA256SUMS → `actions/upload-artifact`；
 - Windows 冒烟测试（Playwright Electron）如环境允许会运行；细节见 [docs/BUILD.md](docs/BUILD.md)；
-- 首次运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 选择 run → 下载 artifacts；无需登录即可下载公开仓库的 artifact（或 Release 资产）。
+- 首次运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 选择 run → 查看步骤与下载 artifacts（或 Release 资产）；构建记录：[run #50985052535](https://github.com/jaycabin/auto-repair-safety/actions/runs/50985052535)。
 - 仓库已设为公开：原私有仓库的 GitHub Actions 被账号账单/额度拦截，公开仓库使用标准 runner 可正常构建；代码与模型均来自公开来源、未包含敏感数据或凭证。
+
+### 本轮构建验证结果
+
+- Actions 全步骤成功：typecheck、61 项测试、renderer/main 构建、NSIS+portable 打包、产物校验、dev 与 packaged Electron 冒烟。
+- 打包后的 `安修卫士.exe` 在 Windows runner 上成功启动；样例图经打包后的 ONNX 模型检出 **3 名人员**，推理约 **291 ms**、IPC 往返约 **564 ms**，无控制台错误。
+- 证据：[验收报告](docs/验收报告.md) · [packaged 冒烟报告](docs/verification/smoke-report-packaged.txt) · [实际打包版截图](docs/screenshots/06-packaged-electron.png)
+- **未验证**：安装向导在干净 Windows 上执行、物理 USB 摄像头/真实 RTSP 相机在 Windows 上的端到端画面、现场准确率；见验收报告第 4–5 节。
 
 ---
 
@@ -186,6 +193,7 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 ## 相关文档
 
 - [最终总方案（v1.0 定稿）](docs/最终总方案.md)
+- [验收报告（v1.0.0）](docs/验收报告.md)
 - [初版设计方案与数据冷启动附录](docs/汽修场地人员安全检测与提醒系统-设计方案.md)
 - [构建与发布说明](docs/BUILD.md)
 - [模型来源与许可](models/README.md)

@@ -1,0 +1,2 @@
+2655740139d542a9e2680b62ad00e6994eb4d738c9fb2f830898063dcba1e6ac  AutoRepairGuard-Setup-1.0.0.exe
+d49f115723384b9827c80b5a0457c93e934a4c7e9ea227ba7543d05e4f682ad3  AutoRepairGuard-1.0.0-portable.exe

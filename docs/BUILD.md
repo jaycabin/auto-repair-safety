@@ -8,6 +8,7 @@ Windows 安装版与便携版 exe，以及本地如何复现各步骤、如何�
 - 流水线：`.github/workflows/build-windows.yml`
 - 打包配置：`electron-builder.yml`
 - 目标平台：Windows 10/11 x64（NSIS 安装版 + portable 便携版，均为**未签名** exe）
+- 最近成功构建：[Build Windows EXE #50985052535](https://github.com/jaycabin/auto-repair-safety/actions/runs/50985052535)（全部步骤成功）；发布：[v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)
 
 ---
 
