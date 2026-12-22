@@ -1,0 +1,102 @@
+# 安修卫士 (AutoRepairGuard) — electron-builder configuration
+#
+# Build command (Windows):  npx electron-builder --win nsis portable --x64 --publish never
+# Output directory:         release/
+# Expected artifacts:       release/AutoRepairGuard-Setup-<version>.exe
+#                           release/AutoRepairGuard-<version>-portable.exe
+#
+# Per-target artifactName is supported by electron-builder:
+#   nsis.artifactName     -> NsisOptions.artifactName
+#   portable.artifactName -> PortableOptions.artifactName
+# (see app-builder-lib scheme.json / platformPackager.artifactPatternConfig:
+#  target-specific value wins over win.artifactName and top-level artifactName).
+
+appId: com.jaycabin.autorepairguard
+productName: 安修卫士
+copyright: Copyright © 2026 Jay
+
+directories:
+  buildResources: build
+  output: release
+
+# Keep the app as plain files instead of app.asar. worker_threads can load
+# dist-electron/vision-worker.cjs and onnxruntime-node can resolve its native
+# DLLs from node_modules with the least platform-specific magic. The cost is a
+# larger install tree and slightly slower startup; acceptable for this app.
+asar: false
+
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+  # Production node_modules are collected by electron-builder automatically
+  # from package-lock.json (onnxruntime-node, ffmpeg-static, ...).
+  #
+  # onnxruntime-node ships prebuilt binaries for every OS/arch in the npm
+  # package (~294 MB). We only build Windows x64, so drop macOS/Linux and
+  # Windows arm64 payloads. These patterns are package-relative for the
+  # node_modules collector and harmless for the app-root matcher.
+  - "!bin/napi-v6/darwin/**"
+  - "!bin/napi-v6/linux/**"
+  - "!bin/napi-v6/win32/arm64/**"
+
+# Models ship next to app.asar/app as resources/models/*.onnx (+ README for
+# provenance/licence notes). In the packaged app the main process resolves
+# process.resourcesPath/models; in dev it resolves <app>/models.
+extraResources:
+  - from: models
+    to: models
+    filter:
+      - "*.onnx"
+      - "README.md"
+
+# The UI is Chinese; keep the Electron zh-CN locale plus en-US fallback and
+# drop the other locale packs to trim the bundle.
+electronLanguages:
+  - zh-CN
+  - en-US
+
+compression: normal
+
+# onnxruntime-node and ffmpeg-static are N-API/prebuilt binaries, not
+# node-gyp modules. Rebuilding them under Electron would fail or waste time
+# (there is no binding.gyp); native prebuilds are loaded as-is.
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+
+win:
+  icon: build/icon.ico
+  requestedExecutionLevel: asInvoker
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  artifactName: AutoRepairGuard-Setup-${version}.${ext}
+  # Assisted (non-one-click) installer: welcome -> install mode -> install
+  # directory -> progress -> finish. All UI strings come from electron-builder's
+  # bundled zh_CN messages, so the wizard is Chinese.
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  unicode: true
+  installerLanguages:
+    - zh_CN
+  language: "2052"
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 安修卫士
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
+  # Keep the user's config/events on uninstall by default; do not force a run
+  # after finish either (the finish page offers the checkbox).
+  runAfterFinish: true
+
+portable:
+  artifactName: AutoRepairGuard-${version}-portable.${ext}

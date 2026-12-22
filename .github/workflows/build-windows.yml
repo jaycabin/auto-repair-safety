@@ -1,0 +1,141 @@
+# 安修卫士 (AutoRepairGuard) — Windows build & package
+#
+# Triggers: push to main, manual workflow_dispatch. No tag/release job (kept
+# deliberately small; add a release job later if needed).
+# Artifacts: AutoRepairGuard-Windows-x64 (2 exes + SHA256SUMS.txt)
+#            electron-smoke-report (best-effort smoke report + screenshot)
+#
+# Node 22 is pinned on purpose:
+#   - Electron 45 requires Node >= 22.12;
+#   - Node 22 ships npm 10, whose lifecycle scripts run by default. Node 24
+#     ships npm 11 with an allowScripts policy (advisory in 11.x, blocking in
+#     a future release). ffmpeg-static and esbuild rely on install scripts, so
+#     staying on Node 22 avoids that policy surface entirely.
+#   - If you later switch to Node 24 and npm starts skipping scripts, add
+#     allowScripts entries for esbuild / ffmpeg-static / onnxruntime-node to
+#     package.json (see docs/BUILD.md > npm install scripts).
+#
+# Both Electron smoke steps are continue-on-error: GitHub-hosted Windows
+# runners usually can launch Electron GUI apps, but that is not a supported
+# guarantee. The build + artifact upload still succeed if smoke fails. The
+# smoke script checks UI startup AND the real detection chain
+# (renderer -> preload IPC -> main -> worker_threads -> onnxruntime -> IPC)
+# against tests/fixtures/sample-ppe.jpg. Once a run shows green smoke steps,
+# set continue-on-error to false to make them blocking (docs/BUILD.md).
+
+name: Build Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  # No code-signing certificate is configured; never auto-discover one.
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+jobs:
+  build-windows:
+    name: Windows x64 build & package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Show toolchain versions
+        run: |
+          node --version
+          npm --version
+          node -e "console.log('node', process.version, process.platform, process.arch)"
+
+      - name: Cache Electron, electron-builder and ffmpeg downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            ~/AppData/Local/ffmpeg-static-nodejs/Cache
+          key: windows-downloads-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            windows-downloads-${{ runner.os }}-
+
+      - name: Install dependencies (npm ci)
+        timeout-minutes: 15
+        run: npm ci --no-audit --no-fund
+
+      - name: Preflight environment and native binaries
+        run: node scripts/ci-check-env.mjs
+
+      - name: Typecheck
+        timeout-minutes: 10
+        run: npm run typecheck
+
+      - name: Unit tests
+        timeout-minutes: 20
+        run: npm test
+
+      - name: Build renderer and Electron bundles
+        timeout-minutes: 10
+        run: npm run build
+
+      - name: Smoke test built app (UI + real detection, non-blocking)
+        id: smoke-dev
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          SMOKE_LABEL: dev
+        run: node scripts/smoke-electron.mjs
+
+      - name: Package NSIS installer and portable exe
+        timeout-minutes: 25
+        run: npx electron-builder --win nsis portable --x64 --publish never
+
+      - name: Verify packaged artifacts and write SHA256SUMS.txt
+        timeout-minutes: 10
+        run: node scripts/ci-finalize-artifacts.mjs
+
+      - name: Smoke test packaged app (UI + real detection, non-blocking)
+        id: smoke-packaged
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          SMOKE_LABEL: packaged
+        run: node scripts/smoke-electron.mjs --packaged
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: AutoRepairGuard-Windows-x64
+          path: |
+            release/AutoRepairGuard-Setup-*.exe
+            release/AutoRepairGuard-*-portable.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+          # The installers are already 7z-compressed; skip extra gzip work.
+          compression-level: 0
+
+      - name: Upload Electron smoke report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: electron-smoke-report
+          path: test-results/electron-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
