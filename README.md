@@ -6,11 +6,11 @@
 >
 > 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
-> **当前版本：v1.0.0 MVP** · 2026-12-22 完成 Taste Skill 页面重设计（[说明](docs/页面重设计.md)）· 重设计版 Windows 构建：[run #51014259116](https://github.com/jaycabin/auto-repair-safety/actions/runs/51014259116)（全部步骤成功）· [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 为初版界面构建
+> **当前版本：v1.0.0 MVP** · 2026-12-22 页面重构 + Lucian 动效（[页面重构](docs/页面重构.md) · [Lucian动效补充](docs/Lucian动效补充.md)）：总览 / 实时画面 / 事件中心 / 规则与区域 / 系统设置五页职责分离，Taste Skill 2.6 视觉 + Lucian #009/#426 动效 · 最终 Windows 构建：[run #51038727067](https://github.com/jaycabin/auto-repair-safety/actions/runs/51038727067)（全部步骤成功） · [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍为初版界面构建
 
 安修卫士在单台 Windows 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。
 
-2026-12-22 使用 [Taste Skill 2.6](https://github.com/Leonxlnx/taste-skill) 将四个页面重设计为浅色“日光安全值班台”：视频画面是唯一的深色主体，墨色排字、荧光黄品牌标记与语义状态色；功能、检测逻辑与数据契约保持不变。设计说明见[页面重设计](docs/页面重设计.md)。
+2026-12-22 使用 [Taste Skill 2.6](https://github.com/Leonxlnx/taste-skill) 完成浅色“日光安全值班台”视觉，并按“每页只做一件事”重构页面：**总览**只做值班大屏，**实时画面**只负责完整画面与实时框线，告警处理集中到**事件中心**，配置在**规则与区域**和**系统设置**。功能、检测逻辑与数据契约保持不变。结构、动效与验证见[页面重构](docs/页面重构.md)，第一轮视觉记录见[页面重设计](docs/页面重设计.md)。随后全局安装 [Lucian UX/UI Prompt 1.2.0](https://github.com/Seokwoooo/lucian-uxui)，把 #009 Rolling label button 移植为实时画面的开始/停止监测按钮、#426 Stats 移植为总览 KPI 的逐位里程表；安装、适配与验证见[Lucian动效补充](docs/Lucian动效补充.md)。
 
 > ⚠️ **演示基线声明**：当前 v1.0 使用公开预训练模型，**没有使用汽修现场数据训练或验证**。检测结果仅用于安全提示和演示，不应用于处罚、事故责任认定或替代现场安全管理。查看[最终总方案](docs/最终总方案.md)了解范围、验收口径和风险边界。
 
@@ -18,21 +18,23 @@
 
 ## 界面预览
 
-以下为 Taste Skill 重设计后的**演示模式**（合成画面 + 模拟检测，不连接真实摄像头/模型）实际截图；真实 Electron 环境走本地 ONNX 模型推理并标注“本机离线”。上一版界面截图见 `docs/screenshots/01…06`，Release v1.0.0 对应初版界面。
+以下为当前页面在**演示模式**（合成画面 + 模拟检测，不连接真实摄像头/模型）下的实际截图；真实 Electron 环境走本地 ONNX 模型推理并标注“本机离线”。
 
-| 实时监控（告警中） | 实时监控（空状态） |
+| 总览（首页大屏） | 实时画面 |
 |---|---|
-| ![实时监控](docs/screenshots/redesign-live.png) | ![实时监控空状态](docs/screenshots/redesign-live-idle.png) |
+| ![总览](docs/screenshots/desk-overview.png) | ![实时画面](docs/screenshots/desk-live.png) |
 
 | 事件中心 | 规则与区域 |
 |---|---|
-| ![事件中心](docs/screenshots/redesign-events.png) | ![规则与区域](docs/screenshots/redesign-rules.png) |
+| ![事件中心](docs/screenshots/desk-events.png) | ![规则与区域](docs/screenshots/desk-rules.png) |
 
-| 系统设置 | 手机宽度下的实时监控 |
+| 规则与区域 · 区域视图 | 系统设置 |
 |---|---|
-| ![系统设置](docs/screenshots/redesign-settings.png) | ![手机宽度](docs/screenshots/redesign-mobile-live.png) |
+| ![区域](docs/screenshots/desk-zones.png) | ![系统设置](docs/screenshots/desk-settings.png) |
 
-设计取舍、配色与验证记录见[页面重设计](docs/页面重设计.md)。
+- 总览静默态与实时画面待机（可看到新的开始监测按钮）：[总览静默](docs/screenshots/desk-overview-idle.png) · [实时画面待机](docs/screenshots/desk-live-idle.png)
+- 手机宽度截图：[总览](docs/screenshots/desk-mobile-overview.png) · [实时画面](docs/screenshots/desk-mobile-live.png) · [事件中心](docs/screenshots/desk-mobile-events.png)
+- 页面职责、精简项、动效与验证记录见[页面重构](docs/页面重构.md)、[Lucian动效补充](docs/Lucian动效补充.md)；上一版视觉与构建记录见[页面重设计](docs/页面重设计.md)。
 
 ## 功能一览
 
@@ -41,8 +43,10 @@
 - **PPE**：安全帽 / 未佩戴安全帽、反光背心 / 未穿反光背心；头部/躯干不可见时显示“无法判定”，不误报
 - **姿态/行为**：站立、行走、坐姿、蹲姿、弯腰、躺地；**疑似跌倒**；作业区使用手机
 - **区域规则**：多边形禁区闯入；多边形“车下作业区”默认抑制跌倒告警（避免把正常车下躺姿误报为跌倒）
-- **提醒**：屏幕告警横幅 + 提示音 + 中文语音（可关闭）；确认时长、冷却去重、灵敏度可调
-- **事件中心**：快照、人工确认/误报标记、CSV 导出、清空
+- **总览**：当前待处理告警、今日数字（今日告警 / 待处理 / 今日已确认 / 今日误报）、最近告警与按规则分布；未监控时显示待机大屏；只读，不直接处理告警
+- **实时画面**：整屏画面 + 人员框、精简标签、区域叠加、可选骨架；来源切换、启停、区域编辑；“更多”中收纳摄像头名称、演示告警与运行状态
+- **提醒与处理**：顶栏待处理数、总览当前告警盘、实时画面告警条统一跳转事件中心；提示音 + 中文语音（可关闭）；确认时长、冷却去重、灵敏度可调；无全站告警横幅
+- **事件中心**：快照、人工确认/误报标记、复核备注、恢复待处理、CSV 导出、清空
 - **本地存储**：配置与事件保存在 `%APPDATA%/AutoRepairGuard`（可通过 `AR_DATA_DIR` 覆盖），不依赖数据库和云服务
 - **隐私**：默认不联网、不录音、不做人脸识别；只保存事件触发帧，不保留连续录像
 
@@ -64,19 +68,20 @@
 - 构建产物下载：推荐直接使用 [v1.0.0 Release](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)（公开直链，含安装版、便携版、校验和、VC++ 运行库与使用说明）；也可在 Actions 运行页下载 artifact `AutoRepairGuard-Windows-x64`（下载 artifact 时 GitHub 可能要求登录）。
 - 本构建**未做代码签名**，首次运行 Windows SmartScreen 可能提示“未知发布者”；请核对 SHA256 后运行。正式对外分发前建议采购代码签名证书。
 - 用 GitHub Actions 的构建记录和产物链接见 [docs/BUILD.md](docs/BUILD.md)。
-- **界面说明**：重设计版 exe 在 Actions run [#51014259116](https://github.com/jaycabin/auto-repair-safety/actions/runs/51014259116) 的 artifact `AutoRepairGuard-Windows-x64` 中；[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍是初版界面构建（本轮未替换或发送产物）。
+- **界面说明**：最终重构 + Lucian 动效版 exe 在 Actions run [#51038727067](https://github.com/jaycabin/auto-repair-safety/actions/runs/51038727067) 的 artifact `AutoRepairGuard-Windows-x64` 中（不自动覆盖 Release）；[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍是初版界面构建。按“先不用发产物”的要求，本轮不下载、不发送也不替换发布资产。
 
 ### 首次启动
 
-1. 安装并启动“安修卫士”。
-2. 在实时监控页选择视频源：
+1. 安装并启动“安修卫士”，默认进入“总览”。
+2. 前往“实时画面”选择视频源：
    - **本机摄像头**：授权摄像头权限后选择设备并开启；
    - **本地视频**：选择一段 MP4/WebM 等格式的视频（适合无摄像头演示）；
    - **RTSP**：输入 `rtsp://用户名:密码@IP:554/...`，点击连接（需要网络可达）。
-3. 点击右上角“开始监测”。画面出现人员框、姿态、安全帽/反光背心标签与区域覆盖层。
-4. 可选：在实时画面点击“编辑区域”，选择“禁区”或“车下作业区”，依次点击添加多边形顶点，完成后保存。
-5. 在“规则与区域”和“系统设置”中开关规则、调整确认/冷却时长、灵敏度、分析帧率、声音/语音与骨架叠加。
-6. 在“事件中心”查看快照、确认或标记误报、导出 CSV。
+3. 点击右上角“开始监测”。画面出现人员框、精简状态标签与区域覆盖层；完整检测明细在事件快照与详情中查看。
+4. 可选：在实时画面点击“编辑区域”，选择“禁区”或“车下作业区”，依次点击添加多边形顶点，完成后保存；区域启停与删除在“规则与区域 → 区域”中。
+5. 在“规则与区域”开关规则、调整确认/冷却时长；“高级检测参数”里调整灵敏度与分析帧率；在“系统设置”中开关声音/语音与骨架叠加。
+6. 在“事件中心”查看快照、确认或标记误报、写复核备注、导出 CSV。总览当前告警、实时画面顶部告警条、顶栏“N 待处理”都能直接跳到对应事件；总览只读。
+7. “总览”显示当前告警、今日数字、最近告警与按规则分布；实时监控在切换页面时保持运行。
 
 > 提醒声在监控电脑的扬声器上播放；如果电脑放在办公室、需要让车间人员听到，请外接有源音箱或接入现场广播。系统不提供联网/短信/企微推送（v1.0 范围外）。
 
@@ -118,7 +123,7 @@ Electron 主进程 ── worker_threads ── ONNX Runtime (CPU)
   └─ RTSP: ffmpeg-static → JPEG 帧 → IPC → 渲染进程
         │  contextBridge（安全 preload API）
         ▼
-React 渲染进程：实时监控 / 事件中心 / 规则与区域 / 设置
+React 渲染进程：总览 / 实时画面 / 事件中心 / 规则与区域 / 系统设置
 ```
 
 - 视频帧在渲染进程按分析帧率抽帧为 640 宽 JPEG，经 IPC 送到主进程；主进程解码、推理、跟踪和规则判定，返回人员状态和事件；渲染进程负责显示和声音。
@@ -152,7 +157,7 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - 触发：push 到 `main`、手动 `workflow_dispatch`；
 - 步骤：Node 22 + `npm ci` → `npm run typecheck` → `npm test` → `npm run build` → electron-builder NSIS/portable → 校验产物/生成 SHA256SUMS → `actions/upload-artifact`；
 - Windows 冒烟测试（Playwright Electron）如环境允许会运行；细节见 [docs/BUILD.md](docs/BUILD.md)；
-- 首次运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 选择 run → 查看步骤与下载 artifacts（或 Release 资产）；构建记录：[run #50985052535](https://github.com/jaycabin/auto-repair-safety/actions/runs/50985052535)。
+- 最终运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 查看最近 run（[#51038727067](https://github.com/jaycabin/auto-repair-safety/actions/runs/51038727067)）→ 下载 artifacts 或查看步骤日志。
 - 仓库已设为公开：原私有仓库的 GitHub Actions 被账号账单/额度拦截，公开仓库使用标准 runner 可正常构建；代码与模型均来自公开来源、未包含敏感数据或凭证。
 
 ### 初版构建验证结果（Release v1.0.0）
@@ -168,6 +173,15 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - 本地验证：typecheck、61 项测试、完整构建通过；Playwright 实测交互与键盘流程、390/820/1024/1440 四档无横向溢出；Taste Skill `look.mjs` 在 1440/390 对四个页面均无 findings。详见[页面重设计](docs/页面重设计.md)。
 - 重设计版 exe 位于该 run 的 artifact `AutoRepairGuard-Windows-x64`；[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍为初版界面构建，按“先不用发产物”未自动替换或发送。
 - **未验证**：安装向导在干净 Windows 上执行、物理 USB 摄像头/真实 RTSP 相机在 Windows 上的端到端画面、现场准确率；见验收报告第 4–5 节。
+
+### 页面重构 + Lucian 动效构建验证（Actions run #51038727067）
+
+- 2026-12-22 最终提交 `9893ba2` 的 Actions 全部步骤成功：typecheck、61 项测试、renderer/Electron 构建、Windows 打包（NSIS + portable）、产物校验、**dev 与 packaged Electron 双冒烟**（含真实 ONNX 检测链路）及 artifact 上传。页面重构 run [#51031925994](https://github.com/jaycabin/auto-repair-safety/actions/runs/51031925994)、Lucian 首次接入 run [#51036214831](https://github.com/jaycabin/auto-repair-safety/actions/runs/51036214831) 也均成功；最终 run 包含全部改动与后续修复。
+- **Packaged 冒烟 PASS**：`安修卫士.exe` 成功启动；窗口标题 `值班总览 · 安修卫士`，正文含总览/实时画面/事件中心/规则与区域/系统设置；真实 ONNX 链路检出 `persons=3`，推理约 **312 ms**、IPC 往返约 **644 ms**；无 page/console 错误。**Dev 冒烟 PASS**：`persons=3`，推理约 **286 ms**、IPC 约 **614 ms**。
+- 证据：[packaged 冒烟报告](docs/verification/lucian-smoke-report-packaged.txt) · [dev 冒烟报告](docs/verification/lucian-smoke-report-dev.txt) · [packaged 实际启动截图](docs/screenshots/desk-packaged-electron.png)。
+- 本地验证：完整构建与 61 项测试通过；Playwright 回归 + 键盘连续启停、375/390/820/1024/1440/1920 响应式、KPI 里程表悬停重播、`prefers-reduced-motion` 降级均通过；`look.mjs` 在 1440/390 对五个页面全部 **No findings**。悬停移出重影与启动失焦两个问题已修复，细节见[Lucian动效补充](docs/Lucian动效补充.md)。
+- 动效版 exe 位于该 run 的 artifact `AutoRepairGuard-Windows-x64`；[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍为初版界面构建，按“先不用发产物”未自动替换或发送。
+- **未验证**：安装向导在全新 Windows 上执行、物理 USB 摄像头/真实 RTSP 相机在 Windows 上的端到端画面、现场准确率；见验收报告第 4–5 节。
 
 ---
 
@@ -211,7 +225,9 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 
 - [最终总方案（v1.0 定稿）](docs/最终总方案.md)
 - [验收报告（v1.0.0，初版界面构建）](docs/验收报告.md)
-- [页面重设计（Taste Skill，2026-12-22）](docs/页面重设计.md)
+- [页面重构：每页只做一件事（2026-12-22）](docs/页面重构.md)
+- [Lucian UX/UI 动效补充（#009 / #426）](docs/Lucian动效补充.md)
+- [页面重设计（Taste Skill 第一轮，2026-12-22）](docs/页面重设计.md)
 - [初版设计方案与数据冷启动附录](docs/汽修场地人员安全检测与提醒系统-设计方案.md)
 - [构建与发布说明](docs/BUILD.md)
 - [模型来源与许可](models/README.md)
