@@ -26,6 +26,13 @@
 | ffmpeg-static（含 FFmpeg 二进制） | RTSP 解码 | **GPL-3.0-or-later**（ffmpeg-static 及 FFmpeg 构建） |
 | Playwright（playwright-core） | 冒烟测试 | Apache-2.0 |
 
+## 界面字体与设计工具
+
+| 组件 | 用途 | 许可 |
+|---|---|---|
+| Public Sans（Public Sans Project Authors） | 界面西文与数字字体 | **SIL OFL 1.1**；许可见 `src/renderer/assets/fonts/PublicSans-OFL.txt` |
+| Taste Skill 2.6（Leonxlnx），仅设计阶段使用 | 页面方向、版式检查与文案写作辅助；不随应用分发 | MIT |
+
 ## 测试素材
 
 - `tests/fixtures/sample-ppe.jpg` 来自 GitHub 仓库 [nonwesjoe/YOLO-safety-detection](https://github.com/nonwesjoe/YOLO-safety-detection) 的测试图，仅作内部离线测试，不随 exe 分发。若用于公开发布，请替换为许可清晰的图片并保留署名。

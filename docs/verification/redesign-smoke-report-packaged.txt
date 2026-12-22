@@ -1,0 +1,154 @@
+# Electron smoke report — packaged
+
+- Time (UTC): 2026-12-22T08:53:27.520Z
+- Mode: packaged (D:\a\auto-repair-safety\auto-repair-safety\release\win-unpacked\安修卫士.exe)
+- Host: win32/x64, Node v22.24.0
+- Result: PASS
+
+
+- Window title: "实时监控 · 安修卫士"
+- URL: file:///D:/a/auto-repair-safety/auto-repair-safety/release/win-unpacked/resources/app/dist/index.html
+- Root children: 1
+- Body text length: 584
+- Screenshot: test-results\electron-smoke\smoke-packaged.png
+
+## Checks
+- [x] build outputs present — dist/ + dist-electron/
+- [x] packaged executable found — D:\a\auto-repair-safety\auto-repair-safety\release\win-unpacked\安修卫士.exe
+- [x] Electron launched
+- [x] BrowserWindow created
+- [x] renderer produced body text — 584 chars
+- [x] UI identity (title contains 安修 or core UI text visible) — title="实时监控 · 安修卫士"; matched a core UI label in body text
+- [x] preload API window.autoRepairAPI available
+- [x] detect IPC returned ok:true — frameId=smoke-packaged-1797929608616-hispzh
+- [x] detect found >= 2 persons — persons=3, width=960, height=641
+- [x] detect timings.totalMs > 0 — {"inferenceMs":309.3954,"totalMs":581.8949}
+- [x] listEvents callable — events=0
+- [x] renderer did not crash
+- [x] no uncaught renderer exception — 0 page error(s)
+- [x] app process still running — running
+
+## Body text (start)
+```
+跳到主要内容
+安
+安修卫士
+汽修场安全值班台
+实时监控
+事件中心
+规则与区域
+系统设置
+待机
+1 号工位
+本机离线
+08:53:28
+实时监控
+
+按分析帧率从单路画面抽帧，在本机检测安全帽、反光背心与危险行为；只保存事件发生时的快照。
+
+本机摄像头
+本地视频
+RTSP
+默认摄像头
+开始监测
+摄像头名称
+保存名称
+规则 5/5 开启
+分析 3 FPS
+灵敏度 标准
+实时画面
+未开始
+1 号工位
+本机摄像头
+1280 × 720
+模型待机
+编辑区域
+清空画面
+选择视频源开始监测
+当前源：本机摄像头。选定视频源后点击上方「开始监测」；数据仅保存在本机，不录制连续视频。
+已佩戴
+未佩戴
+无法判定（不告警）
+使用手机
+禁区
+车下作业区
+无法判定不触发告警；疑似跌倒需人工确认。
+今日概览
+仅统计本机当日事件
+0
+今日事件
+0
+待处理
+0
+高优先级
+0
+已确认
+安全帽
+0
+反光背心
+0
+跌倒
+0
+手机
+0
+禁区
+0
+区域 0
+添加区域
+尚未划定区域
+启动画面后点击「添加区域」，在画面上圈出禁区或车下作业区。
+
+禁区触发闯入告警；车下作业区会抑制「疑似跌倒」告警。区域随配置保存在当前摄像头。
+
+最近事件
+查看全部
+暂无事件
+启动监测后，触发规则的事件会出现在这里和事件中心。
+安修卫士 v1.0.0
+仅做检测、提醒与留证，不替代现场安全管理。
+本机离线 · 数据不上传
+```
+
+## Detection chain (renderer → preload → IPC → worker → ONNX)
+- Fixture: tests/fixtures/sample-ppe.jpg (assert persons >= 2)
+- IPC round trip (Node wall clock): 603 ms
+```json
+{
+  "hasApi": true,
+  "cameraId": "cam-workshop-1",
+  "detect": {
+    "ok": true,
+    "error": null,
+    "frameId": "smoke-packaged-1797929608616-hispzh",
+    "personsCount": 3,
+    "eventsCount": 0,
+    "width": 960,
+    "height": 641,
+    "timings": {
+      "inferenceMs": 309.3954,
+      "totalMs": 581.8949
+    }
+  },
+  "events": {
+    "callable": true,
+    "isArray": true,
+    "count": 0
+  }
+}
+```
+
+## Uncaught renderer errors
+(none)
+
+## Console error/warning messages
+(none)
+
+## Main-process stderr (tail)
+```
+(empty)
+```
+
+---
+
+Source run: https://github.com/jaycabin/auto-repair-safety/actions/runs/51014259116
+Commit: aee2a55 (feat(ui): redesign AutoRepair Guard pages with Taste Skill — daylight safety desk)
