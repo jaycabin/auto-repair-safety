@@ -33,21 +33,21 @@
 - **通知集成**：企业微信/钉钉/飞书/通用 Webhook，可选开关、阈值、加签、测试、去重与审计；默认关闭时零出站请求。
 - **交互与组件**：新增 Lucian #026/#178/#470/#433/#092/#047，以及事件/时段/工位/区域编辑/安全弹窗等交互；全部保持“标题/状态/数值/操作”的界面口径，隐私与披露收在设置页底部折叠区。
 
-**v1.1 界面预览（Chromium 演示模式，非实机截图）**
+**v1.1 实机截图（打包 `安修卫士.exe`，本地视频 + 真实 ONNX 推理；采集记录 [run #51082299260](https://github.com/jaycabin/auto-repair-safety/actions/runs/51082299260)）**
 
-| 事件中心（批量/撤销） | 报表 |
+| 事件中心（实机，2 条真实禁区事件） | 报表（实机） |
 |---|---|
-| ![事件中心 v1.1](docs/screenshots/v1.1/07-events-batch-undo.png) | ![报表 v1.1](docs/screenshots/v1.1/08-reports.png) |
+| ![事件中心 v1.1](docs/screenshots/v1.1-real/05-events.png) | ![报表 v1.1](docs/screenshots/v1.1-real/10-reports.png) |
 
-| 规则与区域（9 条规则） | 区域编辑 |
+| 规则与区域（实机，9 条规则） | 区域编辑（实机） |
 |---|---|
-| ![规则 v1.1](docs/screenshots/v1.1/02-rules.png) | ![区域编辑 v1.1](docs/screenshots/v1.1/04-zone-editor.png) |
+| ![规则 v1.1](docs/screenshots/v1.1-real/06-rules.png) | ![区域编辑 v1.1](docs/screenshots/v1.1-real/11-zone-editor.png) |
 
-| 系统设置 | 工位管理 |
+| 系统设置（实机） | 工位管理（实机） |
 |---|---|
-| ![设置 v1.1](docs/screenshots/v1.1/01-settings.png) | ![工位管理 v1.1](docs/screenshots/v1.1/12-camera-manager.png) |
+| ![设置 v1.1](docs/screenshots/v1.1-real/08-settings.png) | ![工位管理 v1.1](docs/screenshots/v1.1-real/13-camera-manager.png) |
 
-更多：`docs/screenshots/v1.1/`（时段编辑、模板、通知、安全锁、移动端等）。
+更多实机截图：`docs/screenshots/v1.1-real/`（总览待机/监控、实时画面、More 面板、站点页 9 条规则、时段编辑、区域页、完整设置长图）；完整报告 [v1.1 实机截图报告](docs/verification/v1.1-capture-report.txt)。演示/浏览器模式补充截图（批量撤销、通知、安全锁、移动端等）：`docs/screenshots/v1.1/`。
 
 **范围说明**：本轮为多工位管理 + 切换 + 轮巡，不含同时 2–4 路并发推理与同屏多画面；行为规则与画面健康阈值未经现场数据校准；扩展 PPE（手套/护目镜/口罩/安全鞋）未接入模型；未做代码签名、自动更新、跨镜追踪、人脸识别与连续录像。Windows 打包成功并完成 packaged 冒烟；托盘/自启/快捷键、真实 RTSP 与真实短视频播放仍需在 Windows 现场确认（见[v1.1 验收报告](docs/v1.1验收报告.md)）。
 
@@ -214,7 +214,8 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - 触发提交：`0cdca58`（`cb77007` 实现 1–13 后的隐私/免责声明同步）；[Windows x64 build & package](https://github.com/jaycabin/auto-repair-safety/actions/runs/51079780772) **全部步骤成功**。
 - 步骤：环境预检、Typecheck、Unit tests（15 文件 / 184 项）、Renderer + Electron 构建、非 packaged 冒烟、NSIS/便携版打包、产物校验与 SHA256、artifact 上传、**packaged 冒烟**均成功。
 - 产物：artifact `AutoRepairGuard-Windows-x64`（约 451 MB）与 `electron-smoke-report`；未下载、未发送、未替换 Release。
-- 浏览器演示模式验收截图：`docs/screenshots/v1.1/`（设置、通知、安全锁、规则、时段、区域编辑、模板、事件批量/撤销、报表、工位管理、移动端）。**尚无最终 v1.1 的 packaged 实机截图**；旧实机截图仍为 v1.0 版。
+- **实机截图**：[Capture Windows App Screenshots run #51082299260](https://github.com/jaycabin/auto-repair-safety/actions/runs/51082299260) **PASS**——静默安装 `AutoRepairGuard-Windows-x64` 后启动 `安修卫士.exe`，用本地视频 + 真实 ONNX 生成 2 条“闯入禁区”事件，采集 13 张 1440×900/长图截图（含报表、9 条规则、时段编辑、区域编辑、工位管理），全部检查通过、0 page/console/main 错误；报告 [v1.1-capture-report.txt](docs/verification/v1.1-capture-report.txt)，截图 `docs/screenshots/v1.1-real/`。
+- 浏览器演示模式验收截图：`docs/screenshots/v1.1/`（设置、通知、安全锁、区域模板、批量/撤销、移动端等）。
 - 详细范围/限制/证据：[v1.1 验收报告](docs/v1.1验收报告.md)、[功能规划](docs/功能规划-v1.1.md)。
 
 ### 初版构建验证结果（Release v1.0.0）
@@ -285,6 +286,8 @@ v1.1 已交付：企业微信/钉钉/飞书/通用 Webhook 通知、分时段/�
 - [最终总方案（v1.0 定稿）](docs/最终总方案.md)
 - [功能规划 v1.1（1–13 项，全部纳入）](docs/功能规划-v1.1.md)
 - [v1.1 功能扩展验收报告](docs/v1.1验收报告.md)
+- [v1.1 实机截图（打包 exe）](docs/screenshots/v1.1-real/)
+- [v1.1 实机截图采集报告](docs/verification/v1.1-capture-report.txt)
 - [v1.1 浏览器演示截图](docs/screenshots/v1.1/)
 - [验收报告（v1.0.0，初版界面构建）](docs/验收报告.md)
 - [页面重构：每页只做一件事（2026-12-22）](docs/页面重构.md)

@@ -1,0 +1,232 @@
+{
+  "label": "packaged",
+  "startedAt": "2026-12-22T14:29:20.396Z",
+  "finishedAt": "2026-12-22T14:29:50.540Z",
+  "result": "PASS",
+  "executable": "C:\\ar-capture-app\\安修卫士.exe",
+  "video": "D:\\a\\auto-repair-safety\\auto-repair-safety\\tests\\fixtures\\sample-ppe-loop.webm",
+  "videoBytes": 1879235,
+  "viewport": {
+    "before": {
+      "width": 1164,
+      "height": 721,
+      "devicePixelRatio": 1
+    },
+    "after": {
+      "width": 1440,
+      "height": 900,
+      "devicePixelRatio": 1
+    },
+    "mode": "cdp-emulated",
+    "resized": true
+  },
+  "title": "值班总览 · 安修卫士",
+  "checks": [
+    {
+      "name": "packaged app launched in real Electron mode",
+      "ok": true,
+      "detail": "title=\"值班总览 · 安修卫士\", api=true"
+    },
+    {
+      "name": "demo badge absent (real mode)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "real ONNX rule events generated",
+      "ok": true,
+      "detail": "2 event(s)"
+    },
+    {
+      "name": "zone editor opens from live page and closes cleanly",
+      "ok": true,
+      "detail": "bars=0"
+    },
+    {
+      "name": "overview shows live alert state",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "schedule editor opens on rule row",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "seeded zones visible on zones tab",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reports page summarizes real events",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "workstation manager adds a second station",
+      "ok": true,
+      "detail": "1 号工位 / 2 号工位"
+    },
+    {
+      "name": "event store persisted after capture",
+      "ok": true,
+      "detail": "2 event(s)"
+    },
+    {
+      "name": "screenshots captured",
+      "ok": true,
+      "detail": "13 files"
+    },
+    {
+      "name": "no uncaught page errors",
+      "ok": true,
+      "detail": "0"
+    }
+  ],
+  "notes": [],
+  "screenshots": [
+    {
+      "name": "01-overview-idle.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 26067,
+      "fullPage": false
+    },
+    {
+      "name": "02-live-running.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 890532,
+      "fullPage": false
+    },
+    {
+      "name": "11-zone-editor.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 992092,
+      "fullPage": false
+    },
+    {
+      "name": "03-live-more.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 800718,
+      "fullPage": false
+    },
+    {
+      "name": "04-overview-monitoring.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 63036,
+      "fullPage": false
+    },
+    {
+      "name": "05-events.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 443386,
+      "fullPage": false
+    },
+    {
+      "name": "06-rules.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 76330,
+      "fullPage": false
+    },
+    {
+      "name": "12-schedule-editor.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 90480,
+      "fullPage": false
+    },
+    {
+      "name": "07-zones.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 37823,
+      "fullPage": false
+    },
+    {
+      "name": "10-reports.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 43128,
+      "fullPage": false
+    },
+    {
+      "name": "08-settings.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 43771,
+      "fullPage": false
+    },
+    {
+      "name": "09-settings-full.png",
+      "width": 1429,
+      "height": 2900,
+      "bytes": 172710,
+      "fullPage": true
+    },
+    {
+      "name": "13-camera-manager.png",
+      "width": 1440,
+      "height": 900,
+      "bytes": 59719,
+      "fullPage": false
+    }
+  ],
+  "events": [
+    {
+      "id": "evt-1797949768873-46c45b87",
+      "type": "zone",
+      "severity": "high",
+      "cameraId": "cam-workshop-1",
+      "cameraName": "1 号工位",
+      "trackId": 2,
+      "startedAt": 1797949768008,
+      "triggeredAt": 1797949768873,
+      "title": "闯入禁区",
+      "message": "检测到人员进入禁区「检测线入口」，请立即离开",
+      "detail": "人员 #2：进入禁区「检测线入口」",
+      "meta": {
+        "zoneName": "检测线入口",
+        "zoneKind": "restricted"
+      },
+      "reviewStatus": "open",
+      "snapshotFile": "evt-1797949768873-46c45b87.jpg",
+      "clipFile": "evt-1797949768873-46c45b87.webm",
+      "clipReady": true,
+      "clipDurationMs": 3289
+    },
+    {
+      "id": "evt-1797949768873-21cd1f9e",
+      "type": "zone",
+      "severity": "high",
+      "cameraId": "cam-workshop-1",
+      "cameraName": "1 号工位",
+      "trackId": 3,
+      "startedAt": 1797949768008,
+      "triggeredAt": 1797949768873,
+      "title": "闯入禁区",
+      "message": "检测到人员进入禁区「检测线入口」，请立即离开",
+      "detail": "人员 #3：进入禁区「检测线入口」",
+      "meta": {
+        "zoneName": "检测线入口",
+        "zoneKind": "restricted"
+      },
+      "reviewStatus": "open",
+      "snapshotFile": "evt-1797949768873-21cd1f9e.jpg",
+      "clipFile": "evt-1797949768873-21cd1f9e.webm",
+      "clipReady": true,
+      "clipDurationMs": 3289
+    }
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "pageErrors": [],
+  "mainConsoleErrors": [],
+  "mainStderr": "",
+  "error": null
+}

@@ -1,0 +1,52 @@
+# Real app screenshot capture
+
+- Result: PASS
+- Label: packaged
+- Started: 2026-12-22T14:29:20.396Z
+- Finished: 2026-12-22T14:29:50.540Z
+- Executable: C:\ar-capture-app\安修卫士.exe
+- Video: D:\a\auto-repair-safety\auto-repair-safety\tests\fixtures\sample-ppe-loop.webm (1879235 bytes)
+- Window title: "值班总览 · 安修卫士"
+- Viewport: {"before":{"width":1164,"height":721,"devicePixelRatio":1},"after":{"width":1440,"height":900,"devicePixelRatio":1},"mode":"cdp-emulated","resized":true}
+- Events observed: 2
+
+## Screenshots
+- 01-overview-idle.png — 1440x900, 25 KB
+- 02-live-running.png — 1440x900, 870 KB
+- 11-zone-editor.png — 1440x900, 969 KB
+- 03-live-more.png — 1440x900, 782 KB
+- 04-overview-monitoring.png — 1440x900, 62 KB
+- 05-events.png — 1440x900, 433 KB
+- 06-rules.png — 1440x900, 75 KB
+- 12-schedule-editor.png — 1440x900, 88 KB
+- 07-zones.png — 1440x900, 37 KB
+- 10-reports.png — 1440x900, 42 KB
+- 08-settings.png — 1440x900, 43 KB
+- 09-settings-full.png — 1429x2900 (full page), 169 KB
+- 13-camera-manager.png — 1440x900, 58 KB
+
+## Checks
+- [x] packaged app launched in real Electron mode — title="值班总览 · 安修卫士", api=true
+- [x] demo badge absent (real mode)
+- [x] real ONNX rule events generated — 2 event(s)
+- [x] zone editor opens from live page and closes cleanly — bars=0
+- [x] overview shows live alert state
+- [x] schedule editor opens on rule row
+- [x] seeded zones visible on zones tab
+- [x] reports page summarizes real events
+- [x] workstation manager adds a second station — 1 号工位 / 2 号工位
+- [x] event store persisted after capture — 2 event(s)
+- [x] screenshots captured — 13 files
+- [x] no uncaught page errors — 0
+
+## Events (from the running app)
+- [open] zone / 闯入禁区 / 检测到人员进入禁区「检测线入口」，请立即离开 / track 2 / 2026-12-22T14:29:28.873Z / snapshot=evt-1797949768873-46c45b87.jpg
+- [open] zone / 闯入禁区 / 检测到人员进入禁区「检测线入口」，请立即离开 / track 3 / 2026-12-22T14:29:28.873Z / snapshot=evt-1797949768873-21cd1f9e.jpg
+
+## Notes
+- (none)
+
+## Errors
+- pageErrors: 0
+- consoleErrors: 0
+- mainConsoleErrors: 0
