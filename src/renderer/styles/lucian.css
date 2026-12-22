@@ -87,6 +87,8 @@
 
 .lx-start-face {
   display: flex;
+  height: 26px;
+  overflow: clip;
   transition:
     transform 0.6s var(--ease-spring),
     opacity 0.3s var(--ease);
@@ -104,8 +106,10 @@
   display: block;
 }
 
-.lx-start:hover:not(:disabled) .lx-start-face > span,
-.lx-start:focus-visible:not(:disabled) .lx-start-face > span {
+/* Only the visible idle face rolls its letters. The absolutely positioned stop face stays
+   still while it slides through the clip so a hover-out never paints a second copy. */
+.lx-start:hover:not(:disabled) .lx-start-face:first-child > span,
+.lx-start:focus-visible:not(:disabled) .lx-start-face:first-child > span {
   transform: translateY(-26px);
 }
 
