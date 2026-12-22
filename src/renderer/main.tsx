@@ -10,6 +10,7 @@ import './styles/events.css';
 import './styles/rules.css';
 import './styles/settings.css';
 import './styles/lucian.css';
+import './styles/overlays.css';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

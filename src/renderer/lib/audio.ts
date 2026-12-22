@@ -60,9 +60,11 @@ const PATTERNS: Record<Severity, ToneStep[]> = {
   low: [{ freq: 520, start: 0, duration: 0.22, gain: 0.1, type: 'sine' }],
 };
 
-/** 播放与严重级别匹配的合成提示音；关闭声音或初始化失败时静默返回。 */
-export function playAlertTone(severity: Severity, enabled = true): void {
+/** 播放与严重级别匹配的合成提示音；关闭声音、音量为 0 或初始化失败时静默返回。 */
+export function playAlertTone(severity: Severity, enabled = true, volume = 1): void {
   if (!enabled) return;
+  const level = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 1));
+  if (level <= 0) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -75,7 +77,7 @@ export function playAlertTone(severity: Severity, enabled = true): void {
       osc.type = step.type;
       osc.frequency.setValueAtTime(step.freq, base + step.start);
       gain.gain.setValueAtTime(0.0001, base + step.start);
-      gain.gain.exponentialRampToValueAtTime(step.gain, base + step.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(step.gain * level, base + step.start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, base + step.start + step.duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -87,8 +89,27 @@ export function playAlertTone(severity: Severity, enabled = true): void {
   }
 }
 
+export interface SpeechOptions {
+  /** SpeechSynthesisVoice.voiceURI；空/无效时使用系统默认中文语音 */
+  voiceURI?: string;
+  /** 语速 0.5–2 */
+  rate?: number;
+  /** 音量 0–1 */
+  volume?: number;
+}
+
+/** 当前浏览器/系统可用的语音列表（Electron 中来自 Windows 语音引擎）。 */
+export function getSpeechVoices(): SpeechSynthesisVoice[] {
+  try {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return [];
+    return window.speechSynthesis.getVoices();
+  } catch {
+    return [];
+  }
+}
+
 /** 中文语音播报；失败、语音不可用或关闭时静默降级（提示音仍在）。 */
-export function speakAlert(text: string, enabled = true): void {
+export function speakAlert(text: string, enabled = true, options: SpeechOptions = {}): void {
   if (!enabled || !text) return;
   try {
     if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') return;
@@ -96,9 +117,16 @@ export function speakAlert(text: string, enabled = true): void {
     const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'zh-CN';
-    utterance.rate = 1.05;
+    utterance.rate = Math.min(2, Math.max(0.5, Number(options.rate) || 1.05));
     utterance.pitch = 1;
-    utterance.volume = 1;
+    utterance.volume = Math.min(1, Math.max(0, options.volume ?? 1));
+    if (options.voiceURI) {
+      const voice = synth.getVoices().find((item) => item.voiceURI === options.voiceURI);
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang || 'zh-CN';
+      }
+    }
     try {
       synth.cancel();
     } catch {

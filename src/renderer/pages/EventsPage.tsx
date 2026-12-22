@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookmarkCheck,
+  BookmarkPlus,
   Camera,
   Check,
   Clock3,
@@ -10,18 +12,27 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Search,
   Trash2,
   UserRound,
+  X,
 } from 'lucide-react';
 import { RULE_KEYS, RULE_META } from '../../shared/defaults';
 import type {
   AutoRepairApi,
   EventRecord,
+  EventReviewChange,
   ReviewStatus,
   RuleKey,
 } from '../../shared/types';
 import type { PageKey, ToastKind } from '../appTypes';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EventsBulkDock, type BulkReviewStatus } from '../components/events-BulkDock';
+import { EventsCaseMedia } from '../components/events-CaseMedia';
+import { EventsCheckbox } from '../components/events-Checkbox';
+import { EventsEmptySearch } from '../components/events-EmptySearch';
+import { EventsShortcuts } from '../components/events-Shortcuts';
+import { EventsUndoBar } from '../components/events-UndoBar';
 import {
   EmptyState,
   InlineNotice,
@@ -39,8 +50,18 @@ import {
   formatDateTime,
   formatShortDateTime,
   friendlyError,
-  ruleMeta,
 } from '../lib/format';
+import {
+  countByRule,
+  countByStatus,
+  filterEvents,
+  getCameraOptions,
+  getFilterSuggestions,
+  isEventFilterActive,
+  sortEventsByTimeDesc,
+  type EventFilter,
+  type FilterSuggestion,
+} from '../lib/reports';
 
 type TypeFilter = 'all' | RuleKey;
 type StatusFilter = 'all' | ReviewStatus;
@@ -52,6 +73,8 @@ export interface EventsPageProps {
   loading: boolean;
   error: string | null;
   onRefresh: () => Promise<void>;
+  /** 批量复核/撤销/样本后刷新事件列表；不传时回退到 onRefresh。 */
+  onEventsRefresh?: () => Promise<void> | void;
   onReview: (id: string, status: ReviewStatus, note?: string) => Promise<EventRecord | null>;
   onClear: () => Promise<void>;
   notify: (kind: ToastKind, message: string) => void;
@@ -61,12 +84,38 @@ export interface EventsPageProps {
 
 type ReviewAction = 'confirmed' | 'false_positive' | 'open' | 'note';
 
+interface UndoState {
+  key: number;
+  label: string;
+  items: EventReviewChange[];
+  focusOnMount: boolean;
+}
+
 const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'all', label: '全部状态' },
   { value: 'open', label: '待处理' },
   { value: 'confirmed', label: '已确认' },
   { value: 'false_positive', label: '误报' },
 ];
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  // 文本 / 日期 / 搜索 / 下拉等输入控件聚焦时不触发快捷键，避免输入时误触。
+  // 复选框、单选框不承载文本输入，聚焦时仍允许 Esc 取消选择、J/K 切换条目等操作。
+  if (tag === 'INPUT') {
+    const type = (target as HTMLInputElement).type;
+    return type !== 'checkbox' && type !== 'radio';
+  }
+  return tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function reviewStatusLabel(status: ReviewStatus): string {
+  if (status === 'confirmed') return '已确认';
+  if (status === 'false_positive') return '已标记误报';
+  return '已恢复待处理';
+}
 
 export function EventsPage({
   api,
@@ -75,6 +124,7 @@ export function EventsPage({
   loading,
   error,
   onRefresh,
+  onEventsRefresh,
   onReview,
   onClear,
   notify,
@@ -83,62 +133,170 @@ export function EventsPage({
 }: EventsPageProps) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [cameraFilter, setCameraFilter] = useState<string>('all');
+  const [query, setQuery] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [note, setNote] = useState('');
   const [reviewBusy, setReviewBusy] = useState<ReviewAction | null>(null);
+  const [batchBusy, setBatchBusy] = useState<BulkReviewStatus | null>(null);
+  const [undoState, setUndoState] = useState<UndoState | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [localSamples, setLocalSamples] = useState<Record<string, number>>({});
 
-  const sorted = useMemo(
-    () => [...events].sort((a, b) => b.triggeredAt - a.triggeredAt),
-    [events],
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const queueRef = useRef<HTMLElement | null>(null);
+  const undoKeyRef = useRef(0);
+  const handleKeyDownRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+
+  /* ---------------- 数据派生 ---------------- */
+  const sorted = useMemo(() => sortEventsByTimeDesc(events), [events]);
+  const cameraOptions = useMemo(() => getCameraOptions(events), [events]);
+  const filter = useMemo<EventFilter>(
+    () => ({
+      query,
+      fromDate: fromDate || undefined,
+      toDate: toDate || undefined,
+      cameraId: cameraFilter === 'all' ? 'all' : cameraFilter,
+      type: typeFilter,
+      status: statusFilter,
+    }),
+    [query, fromDate, toDate, cameraFilter, typeFilter, statusFilter],
   );
-
-  const filtered = useMemo(
-    () =>
-      sorted.filter(
-        (event) =>
-          (typeFilter === 'all' || event.type === typeFilter) &&
-          (statusFilter === 'all' || event.reviewStatus === statusFilter),
-      ),
-    [sorted, typeFilter, statusFilter],
-  );
-
+  const filtered = useMemo(() => filterEvents(sorted, filter), [sorted, filter]);
   const selected = useMemo(
     () => sorted.find((event) => event.id === selectedId) ?? null,
     [sorted, selectedId],
   );
-
-  /* 统计 */
-  const openCount = sorted.filter((e) => e.reviewStatus === 'open').length;
-  const confirmedCount = sorted.filter((e) => e.reviewStatus === 'confirmed').length;
-  const falsePositiveCount = sorted.filter((e) => e.reviewStatus === 'false_positive').length;
-  const typeCounts = useMemo(() => {
-    const counts: Record<RuleKey, number> = { helmet: 0, vest: 0, fall: 0, phone: 0, zone: 0 };
-    for (const event of sorted) counts[event.type] += 1;
-    return counts;
-  }, [sorted]);
+  const typeCounts = useMemo(() => countByRule(sorted), [sorted]);
   const statusCounts = useMemo(
-    () => ({
-      all: sorted.length,
-      open: openCount,
-      confirmed: confirmedCount,
-      false_positive: falsePositiveCount,
-    }),
-    [sorted.length, openCount, confirmedCount, falsePositiveCount],
+    () => ({ all: sorted.length, ...countByStatus(sorted) }),
+    [sorted],
   );
+  const suggestions = useMemo<FilterSuggestion[]>(
+    () => getFilterSuggestions(sorted, filter),
+    [sorted, filter],
+  );
+  const filtersActive = isEventFilterActive(filter);
+  const selectedVisible = Boolean(selected && filtered.some((event) => event.id === selected.id));
+  const allVisibleSelected =
+    filtered.length > 0 && filtered.every((event) => selectedIds.has(event.id));
+  const someVisibleSelected =
+    filtered.some((event) => selectedIds.has(event.id)) && !allVisibleSelected;
+  const sampleSaved = Boolean(
+    selected && (localSamples[selected.id] || selected.sampleSavedAt),
+  );
+  const noteDirty = Boolean(selected && note.trim() !== (selected.reviewNote ?? '').trim());
+  const reviewButtonsDisabled =
+    reviewBusy !== null || batchBusy !== null || clearing;
 
-  /* 从总览等页面跳转时：清除筛选并直接选中目标事件 */
+  /* ---------------- 基础动作 ---------------- */
+  const focusSelectedOrQueue = useCallback(() => {
+    if (selectedId) {
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.event-row-open'));
+      const target = buttons.find((button) => button.dataset.eventOpen === selectedId);
+      if (target) {
+        target.focus({ preventScroll: false });
+        target.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+    }
+    queueRef.current?.focus({ preventScroll: false });
+  }, [selectedId]);
+
+  const focusQueue = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      queueRef.current?.focus({ preventScroll: false });
+    });
+  }, []);
+
+  /** 操作后按钮可能被禁用或卸载；若焦点落回 body 或禁用控件，则归还到当前事件/队列。 */
+  const restoreFocusAfterAction = useCallback(() => {
+    window.setTimeout(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || active === document.body || (active as HTMLButtonElement).disabled) {
+        focusSelectedOrQueue();
+      }
+    }, 0);
+  }, [focusSelectedOrQueue]);
+
+  const resetFilters = useCallback(() => {
+    setTypeFilter('all');
+    setStatusFilter('all');
+    setCameraFilter('all');
+    setQuery('');
+    setFromDate('');
+    setToDate('');
+  }, []);
+
+  const removeFilterSuggestion = (key: FilterSuggestion['key']) => {
+    switch (key) {
+      case 'query':
+        setQuery('');
+        break;
+      case 'type':
+        setTypeFilter('all');
+        break;
+      case 'status':
+        setStatusFilter('all');
+        break;
+      case 'camera':
+        setCameraFilter('all');
+        break;
+      case 'date':
+        setFromDate('');
+        setToDate('');
+        break;
+      default:
+        break;
+    }
+    focusQueue();
+  };
+
+  /* ---------------- 同步 effects ---------------- */
+  /* 从总览等页面跳转时：清除全部筛选并直接选中目标事件 */
   useEffect(() => {
     if (!focusEvent) return;
     const target = events.find((event) => event.id === focusEvent.id);
     if (!target) return;
     setTypeFilter('all');
     setStatusFilter('all');
+    setCameraFilter('all');
+    setQuery('');
+    setFromDate('');
+    setToDate('');
+    setKeysOpen(false);
+    setSelectedIds(new Set());
     setSelectedId(target.id);
   }, [focusEvent, events]);
+
+  /* 摄像头筛选指向的工位不再存在时回到全部 */
+  useEffect(() => {
+    if (cameraFilter !== 'all' && !cameraOptions.some((option) => option.id === cameraFilter)) {
+      setCameraFilter('all');
+    }
+  }, [cameraFilter, cameraOptions]);
+
+  /* 筛选结果变化时：只保留仍可见的已选项（批量只作用于当前筛选结果） */
+  useEffect(() => {
+    if (selectedIds.size === 0) return;
+    const visible = new Set(filtered.map((event) => event.id));
+    let changed = false;
+    const next = new Set<string>();
+    for (const id of selectedIds) {
+      if (visible.has(id)) next.add(id);
+      else changed = true;
+    }
+    if (changed) setSelectedIds(next);
+  }, [filtered, selectedIds]);
 
   /* 筛选/数据变化时维护选中项 */
   useEffect(() => {
@@ -157,10 +315,16 @@ export function EventsPage({
     setNote(selected?.reviewNote ?? '');
   }, [selected?.id, selected?.reviewNote]);
 
-  const filtersActive = typeFilter !== 'all' || statusFilter !== 'all';
-  const resetFilters = () => {
-    setTypeFilter('all');
-    setStatusFilter('all');
+  /* ---------------- 刷新 / 复核 ---------------- */
+  const refreshAfterMutation = async () => {
+    if (onEventsRefresh) await onEventsRefresh();
+    else await onRefresh();
+  };
+
+  const pushUndo = (label: string, items: EventReviewChange[], focusOnMount: boolean) => {
+    if (items.length === 0) return;
+    undoKeyRef.current += 1;
+    setUndoState({ key: undoKeyRef.current, label, items, focusOnMount });
   };
 
   const handleRefresh = async () => {
@@ -174,13 +338,21 @@ export function EventsPage({
   };
 
   const handleReview = async (status: ReviewStatus, action: ReviewAction) => {
-    if (!selected || reviewBusy) return;
+    if (!selected || reviewBusy || batchBusy || clearing) return;
+    const target = selected;
+    const previous: EventReviewChange = {
+      id: target.id,
+      status: target.reviewStatus,
+      note: target.reviewNote ?? '',
+    };
     const trimmed = note.trim();
     setReviewBusy(action);
     try {
-      await onReview(selected.id, status, trimmed);
-      const label = status === 'confirmed' ? '已确认事件' : status === 'false_positive' ? '已标记为误报' : '已恢复为待处理';
+      await onReview(target.id, status, trimmed);
+      pushUndo(`${reviewStatusLabel(status)} 1 条`, [previous], false);
+      const label = reviewStatusLabel(status);
       notify('success', `${label}${trimmed ? '，并保存复核备注' : ''}。`);
+      restoreFocusAfterAction();
     } catch (err) {
       notify('error', `更新事件状态失败：${friendlyError(err)}`);
     } finally {
@@ -189,15 +361,121 @@ export function EventsPage({
   };
 
   const handleSaveNote = async () => {
-    if (!selected || reviewBusy) return;
+    if (!selected || reviewBusy || batchBusy || clearing) return;
     setReviewBusy('note');
     try {
       await onReview(selected.id, selected.reviewStatus, note.trim());
       notify('success', '复核备注已保存。');
+      restoreFocusAfterAction();
     } catch (err) {
       notify('error', `保存复核备注失败：${friendlyError(err)}`);
     } finally {
       setReviewBusy(null);
+    }
+  };
+
+  const handleBatch = async (status: BulkReviewStatus) => {
+    if (batchBusy || reviewBusy || clearing) return;
+    const targets = filtered.filter((event) => selectedIds.has(event.id));
+    if (targets.length === 0) return;
+    const previousById = new Map(
+      targets.map((event) => [
+        event.id,
+        { id: event.id, status: event.reviewStatus, note: event.reviewNote ?? '' } as EventReviewChange,
+      ]),
+    );
+    setBatchBusy(status);
+    try {
+      const changes: EventReviewChange[] = targets.map((event) => ({
+        id: event.id,
+        status,
+      }));
+      const result = await api.updateEventReviews(changes);
+      const updatedIds = new Set(result.updated.map((event) => event.id));
+      const undoItems = changes
+        .filter((change) => updatedIds.has(change.id))
+        .map((change) => previousById.get(change.id))
+        .filter((item): item is EventReviewChange => Boolean(item));
+      setSelectedIds(new Set());
+      const actionLabel = status === 'confirmed' ? '已确认' : '已标记误报';
+      if (undoItems.length > 0) {
+        pushUndo(`${actionLabel} ${undoItems.length} 条`, undoItems, true);
+      }
+      try {
+        await refreshAfterMutation();
+      } catch {
+        /* 列表刷新失败由 App 的错误状态承接；复核结果已写入 API */
+      }
+      if (updatedIds.size > 0) {
+        notify('success', `${actionLabel} ${updatedIds.size} 条事件${result.missing.length ? '，其余事件已不存在' : ''}。`);
+      } else if (result.missing.length > 0) {
+        notify('error', '所选事件已不存在，未更新任何记录。');
+      }
+      if (updatedIds.size === 0) focusSelectedOrQueue();
+    } catch (err) {
+      notify('error', `批量复核失败：${friendlyError(err)}`);
+    } finally {
+      setBatchBusy(null);
+    }
+  };
+
+  const handleUndo = async () => {
+    if (!undoState || undoBusy || reviewBusy || batchBusy || clearing) return;
+    const current = undoState;
+    setUndoBusy(true);
+    try {
+      const result = await api.updateEventReviews(current.items);
+      try {
+        await refreshAfterMutation();
+      } catch {
+        /* 列表刷新失败不撤销已成功的恢复操作 */
+      }
+      setUndoState((prev) => (prev?.key === current.key ? null : prev));
+      const restored = result.updated.length;
+      const missingCount = result.missing.length;
+      if (restored > 0 && missingCount > 0) {
+        notify('info', `已撤销 ${restored} 条记录；${missingCount} 条事件已不存在。`);
+      } else if (restored > 0) {
+        notify('success', `已撤销上一批复核（${restored} 条）。`);
+      } else {
+        notify('error', '未能撤销：相关事件已不存在。');
+      }
+      window.setTimeout(() => {
+        focusSelectedOrQueue();
+      }, 0);
+    } catch (err) {
+      notify('error', `撤销失败：${friendlyError(err)}`);
+    } finally {
+      setUndoBusy(false);
+    }
+  };
+
+  const handleSample = async () => {
+    if (!selected || sampleBusy || clearing) return;
+    if (sampleSaved) return;
+    const target = selected;
+    setSampleBusy(true);
+    try {
+      const result = await api.addMisreportSample(target.id, note.trim() || undefined);
+      if (!result.saved) {
+        notify('error', `加入误报样本失败：${result.error ?? '未知错误'}`);
+        return;
+      }
+      setLocalSamples((prev) => ({ ...prev, [target.id]: Date.now() }));
+      try {
+        await refreshAfterMutation();
+      } catch {
+        /* 事件列表稍后由 App 刷新；本地样本状态已更新 */
+      }
+      notify(
+        'success',
+        `已加入误报样本${typeof result.count === 'number' ? `（样本库共 ${result.count} 条）` : ''}。`,
+      );
+      restoreFocusAfterAction();
+    } catch (err) {
+      notify('error', `加入误报样本失败：${friendlyError(err)}`);
+    } finally {
+      setSampleBusy(false);
     }
   };
 
@@ -208,7 +486,11 @@ export function EventsPage({
       await onClear();
       setClearOpen(false);
       setSelectedId(null);
+      setSelectedIds(new Set());
+      setUndoState(null);
+      setLocalSamples({});
       setNote('');
+      setKeysOpen(false);
       notify('success', '事件已清空，告警队列也已关闭。');
     } catch (err) {
       notify('error', `清空事件失败：${friendlyError(err)}`);
@@ -218,10 +500,10 @@ export function EventsPage({
   };
 
   const handleExport = async () => {
-    if (exportBusy || sorted.length === 0) return;
+    if (exportBusy || filtered.length === 0) return;
     setExportBusy(true);
     try {
-      const csv = buildEventsCsv(sorted);
+      const csv = buildEventsCsv(filtered);
       const fileName = `安修卫士-事件-${formatDateStamp(Date.now())}.csv`;
       const result = await api.saveCsv(csv, fileName);
       if (result.saved) {
@@ -229,8 +511,8 @@ export function EventsPage({
         notify(
           'success',
           isDemo
-            ? `CSV 已生成（演示模式：通过浏览器下载，共 ${sorted.length} 条）${pathPart}`
-            : `CSV 已导出（共 ${sorted.length} 条）${pathPart}`,
+            ? `CSV 已生成（演示模式：通过浏览器下载，当前筛选 ${filtered.length} 条）${pathPart}`
+            : `CSV 已导出（当前筛选 ${filtered.length} 条）${pathPart}`,
         );
       } else {
         notify('error', `CSV 导出失败：${result.error ?? '未保存（可能已取消）'}`);
@@ -242,6 +524,106 @@ export function EventsPage({
     }
   };
 
+  /* ---------------- 选择 / 日期 / 快捷键 ---------------- */
+  const toggleSelect = (id: string, checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const handleToggleAll = (checked: boolean) => {
+    if (checked) setSelectedIds(new Set(filtered.map((event) => event.id)));
+    else setSelectedIds(new Set());
+  };
+
+  const clearBatchSelection = () => {
+    const active = document.activeElement;
+    const inBottom =
+      active instanceof HTMLElement && active.closest('.ev-bottom-stack') !== null;
+    setSelectedIds(new Set());
+    if (inBottom) {
+      window.requestAnimationFrame(() => focusSelectedOrQueue());
+    }
+  };
+
+  const handleFromDate = (value: string) => {
+    setFromDate(value);
+    if (value && toDate && value > toDate) setToDate(value);
+  };
+
+  const handleToDate = (value: string) => {
+    setToDate(value);
+    if (value && fromDate && value < fromDate) setFromDate(value);
+  };
+
+  handleKeyDownRef.current = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (keysOpen) return; // EventsShortcuts 负责 Esc/关闭，期间抑制其他快捷键
+    if (document.querySelector('.modal-backdrop')) return;
+    if (isEditableTarget(event.target)) return;
+
+    const key = event.key;
+    if (key === '?' || key === '？') {
+      event.preventDefault();
+      setKeysOpen(true);
+      return;
+    }
+    if (key === '/' || key === '／') {
+      event.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+      return;
+    }
+    if (key === 'Escape') {
+      if (selectedIds.size > 0) {
+        event.preventDefault();
+        clearBatchSelection();
+      }
+      return;
+    }
+    if (event.shiftKey) return;
+    const lower = key.toLowerCase();
+    if (lower === 'j' || lower === 'k') {
+      if (filtered.length === 0) return;
+      event.preventDefault();
+      const currentIndex = filtered.findIndex((item) => item.id === selectedId);
+      let nextIndex: number;
+      if (lower === 'j') nextIndex = currentIndex < 0 ? 0 : Math.min(filtered.length - 1, currentIndex + 1);
+      else nextIndex = currentIndex < 0 ? filtered.length - 1 : Math.max(0, currentIndex - 1);
+      const nextEvent = filtered[nextIndex];
+      if (!nextEvent) return;
+      setSelectedId(nextEvent.id);
+      window.requestAnimationFrame(() => {
+        const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.event-row-open'));
+        const target = buttons.find((button) => button.dataset.eventOpen === nextEvent.id);
+        if (target) {
+          target.focus({ preventScroll: false });
+          target.scrollIntoView({ block: 'nearest' });
+        }
+      });
+      return;
+    }
+    if (lower === 'c' || lower === 'f') {
+      if (!selected || !selectedVisible) return;
+      if (reviewBusy || batchBusy || clearing || loading) return;
+      const status: ReviewStatus = lower === 'c' ? 'confirmed' : 'false_positive';
+      if (selected.reviewStatus === status && !noteDirty) return;
+      event.preventDefault();
+      void handleReview(status, status);
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => handleKeyDownRef.current(event);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  /* ---------------- 展示辅助 ---------------- */
   const confidenceText = (() => {
     if (!selected) return '—';
     const confidence = selected.meta?.confidence;
@@ -251,12 +633,12 @@ export function EventsPage({
     const name = selected?.meta?.zoneName;
     return typeof name === 'string' && name ? name : '—';
   })();
-  const noteDirty = Boolean(selected && note.trim() !== (selected.reviewNote ?? '').trim());
-  const reviewButtonsDisabled = reviewBusy !== null;
-  const SelectedRuleIcon = selected ? (RULE_ICON[selected.type] ?? History) : History;
 
   return (
-    <div className="page events-page" data-testid="page-events">
+    <div
+      className={`page events-page ${selectedIds.size > 0 || undoState ? 'has-bottom-bar' : ''}`.trim()}
+      data-testid="page-events"
+    >
       <PageHeader
         title="事件中心"
         actions={
@@ -276,8 +658,12 @@ export function EventsPage({
               data-testid="events-export"
               className="btn btn-outline btn-sm"
               onClick={() => void handleExport()}
-              disabled={exportBusy || sorted.length === 0}
-              title={sorted.length === 0 ? '暂无可导出事件' : '导出全部事件为 CSV（含复核状态与备注）'}
+              disabled={exportBusy || filtered.length === 0}
+              title={
+                filtered.length === 0
+                  ? '当前筛选没有可导出事件'
+                  : `导出当前筛选（${filtered.length} 条）为 CSV`
+              }
             >
               {exportBusy ? <Spinner size={14} /> : <FileDown size={15} aria-hidden="true" />}
               导出 CSV
@@ -311,8 +697,37 @@ export function EventsPage({
         </InlineNotice>
       ) : null}
 
-      <div className="events-filters">
-        <label className="filter-group">
+      <div className="events-filters events-toolbar" data-testid="events-toolbar">
+        <div className="ev-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="search"
+            className="ev-search-input"
+            data-testid="events-search"
+            placeholder="搜索标题、人员、摄像头"
+            aria-label="搜索事件"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {query ? (
+            <button
+              type="button"
+              className="ev-search-clear icon-plain"
+              onClick={() => {
+                setQuery('');
+                searchRef.current?.focus();
+              }}
+              aria-label="清空搜索"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+
+        <label className="filter-group ev-filter">
           <span className="filter-label">类型</span>
           <select
             className="select filter-select"
@@ -330,7 +745,7 @@ export function EventsPage({
           </select>
         </label>
 
-        <label className="filter-group">
+        <label className="filter-group ev-filter">
           <span className="filter-label">状态</span>
           <select
             className="select filter-select"
@@ -347,21 +762,93 @@ export function EventsPage({
           </select>
         </label>
 
-        <span className="filter-summary" aria-live="polite">
-          显示 {filtered.length} 条
-        </span>
-        {filtersActive ? (
-          <button type="button" className="link-btn filter-reset" onClick={resetFilters}>
-            重置筛选
-          </button>
-        ) : null}
+        <label className="filter-group ev-filter">
+          <span className="filter-label">摄像头</span>
+          <select
+            className="select filter-select ev-camera-select"
+            data-testid="camera-filter"
+            aria-label="按摄像头筛选"
+            value={cameraFilter}
+            onChange={(event) => setCameraFilter(event.target.value)}
+          >
+            <option value="all">全部摄像头（{sorted.length}）</option>
+            {cameraOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}（{option.count}）
+              </option>
+            ))}
+            {cameraFilter !== 'all' &&
+            !cameraOptions.some((option) => option.id === cameraFilter) ? (
+              <option value={cameraFilter}>{cameraFilter}（0）</option>
+            ) : null}
+          </select>
+        </label>
+
+        <div className="ev-date" role="group" aria-label="日期范围">
+          <span className="filter-label">日期</span>
+          <input
+            type="date"
+            className="input ev-date-input"
+            lang="zh-CN"
+            data-testid="date-from"
+            aria-label="开始日期"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(event) => handleFromDate(event.target.value)}
+          />
+          <span className="ev-date-sep" aria-hidden="true">
+            –
+          </span>
+          <input
+            type="date"
+            className="input ev-date-input"
+            lang="zh-CN"
+            data-testid="date-to"
+            aria-label="结束日期"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(event) => handleToDate(event.target.value)}
+          />
+        </div>
+
+        <div className="ev-toolbar-end">
+          <span className="filter-summary ev-count" aria-live="polite">
+            显示 <b>{filtered.length}</b> 条
+          </span>
+          {filtersActive ? (
+            <button type="button" className="link-btn filter-reset" onClick={resetFilters}>
+              重置筛选
+            </button>
+          ) : null}
+          <EventsShortcuts open={keysOpen} onOpenChange={setKeysOpen} />
+        </div>
       </div>
+
       <div className="events-workspace">
-        <section className="event-queue" aria-label="事件列表">
+        <section
+          className="event-queue"
+          aria-label="事件列表"
+          ref={queueRef}
+          tabIndex={-1}
+          data-testid="event-queue"
+        >
           <header className="queue-head">
             <h2>
               事件列表 <span className="head-count">{filtered.length}</span>
             </h2>
+            {filtered.length > 0 ? (
+              <EventsCheckbox
+                className="queue-select-all"
+                inputTestId="select-all-events"
+                checked={allVisibleSelected}
+                indeterminate={someVisibleSelected}
+                onChange={handleToggleAll}
+                label={allVisibleSelected ? '取消全选当前筛选结果' : '全选当前筛选结果'}
+                disabled={batchBusy !== null || loading}
+              >
+                全选
+              </EventsCheckbox>
+            ) : null}
           </header>
 
           {loading && sorted.length === 0 ? (
@@ -392,62 +879,79 @@ export function EventsPage({
               }
             />
           ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={History}
-              title="没有符合筛选条件的事件"
-              action={
-                <button type="button" className="btn btn-outline" onClick={resetFilters}>
-                  重置筛选
-                </button>
-              }
+            <EventsEmptySearch
+              suggestions={suggestions}
+              onRemove={removeFilterSuggestion}
+              onReset={() => {
+                resetFilters();
+                focusQueue();
+              }}
             />
           ) : (
             <div className="event-list" role="list">
               {filtered.map((event) => {
                 const active = event.id === selectedId;
+                const checked = selectedIds.has(event.id);
                 const RuleIcon = RULE_ICON[event.type] ?? History;
                 return (
-                  <button
+                  <div
                     key={event.id}
-                    type="button"
                     role="listitem"
                     className={`event-row ${active ? 'is-selected' : ''}`}
-                    aria-pressed={active}
                     onClick={() => setSelectedId(event.id)}
                     data-testid={`event-row-${event.id}`}
                   >
-                    <span className="event-row-thumb">
-                      {event.snapshotDataUrl ? (
-                        <img src={event.snapshotDataUrl} alt="" draggable={false} />
-                      ) : (
-                        <span className={`event-thumb-fallback sev-${event.severity}`}>
-                          <RuleIcon size={18} aria-hidden="true" />
-                        </span>
-                      )}
+                    <span
+                      className="event-row-pick"
+                      onClick={(clickEvent) => clickEvent.stopPropagation()}
+                    >
+                      <EventsCheckbox
+                        checked={checked}
+                        onChange={(next) => toggleSelect(event.id, next)}
+                        label={`${checked ? '取消选择' : '选择'}事件：${eventTitle(event)}`}
+                        inputTestId={`event-check-${event.id}`}
+                        disabled={batchBusy !== null || loading}
+                      />
                     </span>
-                    <span className="event-row-body">
-                      <span className="event-row-top">
-                        <span className="event-row-title">{eventTitle(event)}</span>
-                        <SeverityBadge severity={event.severity} short />
+                    <button
+                      type="button"
+                      className="event-row-open"
+                      aria-pressed={active}
+                      data-event-open={event.id}
+                    >
+                      <span className="event-row-thumb">
+                        {event.snapshotDataUrl ? (
+                          <img src={event.snapshotDataUrl} alt="" draggable={false} />
+                        ) : (
+                          <span className={`event-thumb-fallback sev-${event.severity}`}>
+                            <RuleIcon size={18} aria-hidden="true" />
+                          </span>
+                        )}
                       </span>
-                      <span className="event-row-meta">
-                        <span>
-                          <Clock3 size={11} aria-hidden="true" />
-                          {formatShortDateTime(event.triggeredAt)}
+                      <span className="event-row-body">
+                        <span className="event-row-top">
+                          <span className="event-row-title">{eventTitle(event)}</span>
+                          <SeverityBadge severity={event.severity} short />
                         </span>
-                        <span>
-                          <UserRound size={11} aria-hidden="true" />#{event.trackId}
+                        <span className="event-row-meta">
+                          <span>
+                            <Clock3 size={11} aria-hidden="true" />
+                            {formatShortDateTime(event.triggeredAt)}
+                          </span>
+                          <span>
+                            <UserRound size={11} aria-hidden="true" />#{event.trackId}
+                          </span>
+                          <span className="event-row-camera">
+                            <Camera size={11} aria-hidden="true" />
+                            {event.cameraName || event.cameraId}
+                          </span>
                         </span>
-                        <span className="event-row-camera">
-                          <Camera size={11} aria-hidden="true" />
-                          {event.cameraName || event.cameraId}
+                        <span className="event-row-state">
+                          <ReviewBadge status={event.reviewStatus} />
                         </span>
                       </span>
-                      <span className="event-row-state">
-                        <ReviewBadge status={event.reviewStatus} />
-                      </span>
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -458,28 +962,22 @@ export function EventsPage({
           {!selected ? (
             <EmptyState
               icon={ImageOff}
-              title={sorted.length === 0 ? '暂无可查看的事件' : '选择一条事件查看详情'}
+              title={
+                sorted.length === 0
+                  ? '暂无可查看的事件'
+                  : filtered.length === 0
+                    ? '当前筛选下没有可查看的详情'
+                    : '选择一条事件查看详情'
+              }
             />
           ) : (
             <article className="event-case-inner">
-              <div className="case-media">
-                {selected.snapshotDataUrl ? (
-                  <img
-                    src={selected.snapshotDataUrl}
-                    alt={`事件快照：${eventTitle(selected)}`}
-                    draggable={false}
-                  />
-                ) : (
-                  <div className="case-noimg">
-                    <ImageOff size={26} aria-hidden="true" />
-                    <span>该事件没有可用快照</span>
-                  </div>
-                )}
-                <div className="case-media-caption">
-                  <SelectedRuleIcon size={14} aria-hidden="true" />
-                  {ruleMeta(selected.type).label} · 人员 #{selected.trackId}
-                </div>
-              </div>
+              <EventsCaseMedia
+                key={selected.id}
+                event={selected}
+                api={api}
+                onRefresh={onEventsRefresh ?? onRefresh}
+              />
 
               <div className="case-body">
                 <div className="case-title-row">
@@ -487,42 +985,32 @@ export function EventsPage({
                   <div className="case-flags">
                     <SeverityBadge severity={selected.severity} />
                     <ReviewBadge status={selected.reviewStatus} />
+                    {sampleSaved ? (
+                      <span className="case-sample-saved" data-testid="sample-saved">
+                        <BookmarkCheck size={14} aria-hidden="true" />
+                        已加入样本
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline case-sample-btn"
+                        data-testid="add-sample"
+                        onClick={() => void handleSample()}
+                        disabled={sampleBusy || clearing}
+                        title="将本条事件加入误报样本库"
+                      >
+                        {sampleBusy ? (
+                          <Spinner size={14} />
+                        ) : (
+                          <BookmarkPlus size={14} aria-hidden="true" />
+                        )}
+                        加入误报样本
+                      </button>
+                    )}
                   </div>
                 </div>
                 <p className="case-message">{eventMessage(selected)}</p>
                 {selected.detail ? <p className="case-detail">{selected.detail}</p> : null}
-
-                <dl className="case-meta">
-                  <div>
-                    <dt>触发时间</dt>
-                    <dd className="num">{formatDateTime(selected.triggeredAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>开始时间</dt>
-                    <dd className="num">{formatDateTime(selected.startedAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>摄像头</dt>
-                    <dd>
-                      {selected.cameraName || selected.cameraId}
-                      {selected.cameraId ? (
-                        <span className="case-id"> · {selected.cameraId}</span>
-                      ) : null}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>置信度</dt>
-                    <dd className="num">{confidenceText}</dd>
-                  </div>
-                  <div>
-                    <dt>所属区域</dt>
-                    <dd>{zoneName}</dd>
-                  </div>
-                  <div>
-                    <dt>快照文件</dt>
-                    <dd className="mono">{selected.snapshotFile || '—'}</dd>
-                  </div>
-                </dl>
 
                 <div className="case-review">
                   <div className="review-head">
@@ -538,7 +1026,7 @@ export function EventsPage({
                     rows={3}
                     value={note}
                     onChange={(event) => setNote(event.target.value.slice(0, 300))}
-                    disabled={reviewBusy !== null}
+                    disabled={reviewBusy !== null || batchBusy !== null}
                   />
                   <div className="review-actions">
                     <button
@@ -624,11 +1112,69 @@ export function EventsPage({
                     </span>
                   </div>
                 </div>
+
+                <dl className="case-meta">
+                  <div>
+                    <dt>触发时间</dt>
+                    <dd className="num">{formatDateTime(selected.triggeredAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>开始时间</dt>
+                    <dd className="num">{formatDateTime(selected.startedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>摄像头</dt>
+                    <dd>
+                      {selected.cameraName || selected.cameraId}
+                      {selected.cameraId ? (
+                        <span className="case-id"> · {selected.cameraId}</span>
+                      ) : null}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>置信度</dt>
+                    <dd className="num">{confidenceText}</dd>
+                  </div>
+                  <div>
+                    <dt>所属区域</dt>
+                    <dd>{zoneName}</dd>
+                  </div>
+                  <div>
+                    <dt>快照文件</dt>
+                    <dd className="mono">{selected.snapshotFile || '—'}</dd>
+                  </div>
+                </dl>
               </div>
             </article>
           )}
         </section>
       </div>
+
+      {selectedIds.size > 0 || undoState ? (
+        <div className="ev-bottom-stack" data-testid="events-bottom-stack">
+          {selectedIds.size > 0 ? (
+            <EventsBulkDock
+              count={selectedIds.size}
+              busy={batchBusy}
+              onConfirm={() => void handleBatch('confirmed')}
+              onFalsePositive={() => void handleBatch('false_positive')}
+              onClear={clearBatchSelection}
+            />
+          ) : null}
+          {undoState ? (
+            <EventsUndoBar
+              key={undoState.key}
+              label={undoState.label}
+              busy={undoBusy || reviewBusy !== null || batchBusy !== null}
+              onUndo={() => void handleUndo()}
+              onExpire={() =>
+                setUndoState((prev) => (prev?.key === undoState.key ? null : prev))
+              }
+              focusOnMount={undoState.focusOnMount}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={clearOpen}

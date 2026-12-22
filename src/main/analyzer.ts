@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   EventRecord,
   Keypoint,
+  ModelProfile,
   NormalizedBox,
   NormalizedPoint,
   PersonAnalysis,
@@ -14,7 +15,19 @@ import type {
   VisionFrameResult,
   Zone,
 } from '../shared/types';
-import { MIN_PERSON_HEIGHT, RULE_META, RULE_KEYS, THRESHOLDS } from '../shared/defaults';
+import {
+  MIN_PERSON_HEIGHT,
+  POSTURE_LABELS,
+  RULE_META,
+  RULE_KEYS,
+  THRESHOLDS,
+  isRuleSupportedByProfile,
+} from '../shared/defaults';
+import { isScheduleActive } from '../shared/schedule';
+import { normalizeModelProfile, profileSupportsModel } from '../vision/profiles';
+
+// 档位→规则支持矩阵以 src/shared/defaults.ts 为唯一来源（UI/后端共用）；这里原样再导出便于既有引用。
+export { isRuleSupportedByProfile };
 
 /* ------------------------------------------------------------------ */
 /* 常量与工具                                                          */
@@ -28,6 +41,44 @@ const POSE_IOU_MATCH = 0.25;
 const MAX_OBSERVATION_GAP_MS = 2000;
 const WALK_SPEED = 0.25;
 const EPS = 1e-6;
+
+/* ---------------------------- 行为规则阈值 ---------------------------- */
+/* 公开模型未在汽修现场训练/验证；行为规则默认关闭，以下阈值均保守取值。 */
+
+/** 奔跑：EMA 中心速度阈值（归一化画面位移/秒），约 2× 步行阈值。 */
+const RUN_SPEED = 0.5;
+/** 睡岗：几乎静止的 EMA 中心速度上限（归一化/秒）。 */
+const SLEEP_MAX_SPEED = 0.04;
+/** 睡岗姿势：坐、蹲、弯腰。 */
+const SLEEP_POSTURES: readonly Posture[] = ['sitting', 'crouching', 'bending'];
+/** 攀爬：双腕须高于同侧肩部，最小高度差 = margin × box.h。 */
+const CLIMB_SHOULDER_MARGIN = 0.03;
+/** 攀爬：至少一腕须高于头部参考点，最小高度差 = margin × box.h。 */
+const CLIMB_HEAD_MARGIN = 0.01;
+/** 吸烟：手腕到鼻部的 box 相对距离上限（dx/box.w, dy/box.h 的欧氏距离）。 */
+const SMOKE_HAND_DIST = 0.12;
+/** 吸烟：手腕不得高于鼻部超过 0.02×box.h（手应在口鼻附近或略低）。 */
+const SMOKE_HAND_ABOVE_NOSE = 0.02;
+/** 吸烟：手腕不得低于鼻部超过 0.18×box.h。 */
+const SMOKE_HAND_BELOW_NOSE = 0.18;
+/** 吸烟：肘部弯曲角上限（度），排除手臂伸直靠近脸部的误判。 */
+const SMOKE_ELBOW_MAX_DEG = 135;
+
+/** 对外暴露的行为规则阈值快照（报告/测试用，避免魔法数字散落）。 */
+export const BEHAVIOR_THRESHOLDS = {
+  runSpeed: RUN_SPEED,
+  sleepMaxSpeed: SLEEP_MAX_SPEED,
+  sleepPostures: SLEEP_POSTURES,
+  climbShoulderMargin: CLIMB_SHOULDER_MARGIN,
+  climbHeadMargin: CLIMB_HEAD_MARGIN,
+  smokeHandDistance: SMOKE_HAND_DIST,
+  smokeElbowMaxDeg: SMOKE_ELBOW_MAX_DEG,
+} as const;
+
+/** 某档位下可用的规则列表（支持矩阵来自 shared/defaults.ts，供 UI 标记“不可用”与测试）。 */
+export function supportedRulesForProfile(profile: ModelProfile): RuleKey[] {
+  return RULE_KEYS.filter((key) => isRuleSupportedByProfile(profile, key));
+}
 
 const HEAD_KP = [0, 1, 2, 3, 4];
 const SHOULDER_KP = [5, 6];
@@ -71,6 +122,13 @@ export interface AnalyzerConfig {
   zones: Zone[];
   rules: RuleSettingsMap;
   sensitivity: Sensitivity;
+  /**
+   * 当前检测模型档位（对应 general.modelProfile）。缺省 standard。
+   * - lite（无 pose）：自动跳过依赖姿态的规则（fall 与行为规则）；
+   * - behavior（无 ppe）：跳过 helmet/vest，且不会把“没检出 PPE”当作缺失证据。
+   * 主进程调用时请务必透传 config.general.modelProfile。
+   */
+  modelProfile?: ModelProfile;
 }
 
 export interface AnalyzeInput {
@@ -234,6 +292,90 @@ export function classifyPosture(pose: RawPose | undefined, box: NormalizedBox, s
   return speed >= WALK_SPEED ? 'walking' : 'standing';
 }
 
+interface ClimbingEvidence {
+  leftWristY: number;
+  rightWristY: number;
+  headY: number;
+}
+
+/**
+ * 攀爬启发式：双腕可见且均高于同侧肩部（至少 CLIMB_SHOULDER_MARGIN×box.h），
+ * 至少一腕高于头部参考点（≥2 个头关键点可见，平均 y 减 CLIMB_HEAD_MARGIN×box.h）。
+ * 返回画面归一化坐标证据；不满足返回 null。
+ */
+function climbingEvidence(pose: RawPose, box: NormalizedBox): ClimbingEvidence | null {
+  const kps = pose.keypoints;
+  if (kps.length < 17) return null;
+  if (!visible(kps[5]) || !visible(kps[6]) || !visible(kps[9]) || !visible(kps[10])) return null;
+  const headPoints = HEAD_KP.map((index) => kps[index]).filter((kp) => visible(kp));
+  if (headPoints.length < 2) return null;
+
+  const headY = headPoints.reduce((sum, kp) => sum + kp.y, 0) / headPoints.length;
+  const shoulderMargin = box.h * CLIMB_SHOULDER_MARGIN;
+  const headMargin = box.h * CLIMB_HEAD_MARGIN;
+  const leftWrist = kps[9];
+  const rightWrist = kps[10];
+  if (leftWrist.y > kps[5].y - shoulderMargin || rightWrist.y > kps[6].y - shoulderMargin) {
+    return null;
+  }
+  if (Math.min(leftWrist.y, rightWrist.y) > headY - headMargin) return null;
+  return { leftWristY: leftWrist.y, rightWristY: rightWrist.y, headY };
+}
+
+interface SmokingEvidence {
+  hand: 'left' | 'right';
+  distanceRatio: number;
+  elbowAngle: number;
+}
+
+/**
+ * 疑似吸烟启发式：鼻部可见，任一侧肩/肘/腕可见，手腕在口鼻附近
+ * （box 相对欧氏距离 ≤ SMOKE_HAND_DIST，且不高于鼻部超过 0.02×box.h、不低于 0.18×box.h），
+ * 且同侧肘角 ≤ SMOKE_ELBOW_MAX_DEG。返回证据或 null。
+ */
+function smokingEvidence(pose: RawPose, box: NormalizedBox): SmokingEvidence | null {
+  const kps = pose.keypoints;
+  if (kps.length < 17) return null;
+  const nose = kps[0];
+  if (!visible(nose)) return null;
+  const boxW = Math.max(box.w, EPS);
+  const boxH = Math.max(box.h, EPS);
+  const sides: ReadonlyArray<{
+    hand: 'left' | 'right';
+    shoulder: number;
+    elbow: number;
+    wrist: number;
+  }> = [
+    { hand: 'left', shoulder: 5, elbow: 7, wrist: 9 },
+    { hand: 'right', shoulder: 6, elbow: 8, wrist: 10 },
+  ];
+
+  let best: SmokingEvidence | null = null;
+  for (const side of sides) {
+    const shoulder = kps[side.shoulder];
+    const elbow = kps[side.elbow];
+    const wrist = kps[side.wrist];
+    if (!visible(shoulder) || !visible(elbow) || !visible(wrist)) continue;
+    // 手腕应在鼻部附近或略低（口/下巴位置），而不是高举过头顶。
+    if (wrist.y < nose.y - boxH * SMOKE_HAND_ABOVE_NOSE) continue;
+    if (wrist.y > nose.y + boxH * SMOKE_HAND_BELOW_NOSE) continue;
+    const dx = (wrist.x - nose.x) / boxW;
+    const dy = (wrist.y - nose.y) / boxH;
+    const distanceRatio = Math.hypot(dx, dy);
+    if (distanceRatio > SMOKE_HAND_DIST) continue;
+    const elbowAngle = angleAt(shoulder, elbow, wrist);
+    if (elbowAngle === null || elbowAngle > SMOKE_ELBOW_MAX_DEG) continue;
+    if (!best || distanceRatio < best.distanceRatio) {
+      best = { hand: side.hand, distanceRatio, elbowAngle };
+    }
+  }
+  return best;
+}
+
+function round3(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
 /* ------------------------------------------------------------------ */
 /* 规则引擎                                                            */
 /* ------------------------------------------------------------------ */
@@ -250,6 +392,9 @@ export class SafetyAnalyzer {
   analyze(input: AnalyzeInput): AnalyzeOutput {
     const { raw, now, config } = input;
     const thresholds = THRESHOLDS[config.sensitivity];
+    const profile = normalizeModelProfile(config.modelProfile);
+    const ppeAvailable = profileSupportsModel(profile, 'ppe');
+    const poseAvailable = profileSupportsModel(profile, 'pose');
 
     // 清理超时轨迹（在匹配之前进行）
     for (const [id, track] of this.tracks) {
@@ -257,7 +402,10 @@ export class SafetyAnalyzer {
     }
 
     const detections = raw.detections.filter((d) => validBox(d.box));
-    const allPoses = raw.poses.filter((p) => validBox(p.box) && p.keypoints.length >= 17);
+    // 档位未启用姿态/PPE 时，即使原始结果里混入了对应数据也不使用（避免档位与引擎不一致时误判）。
+    const allPoses = poseAvailable
+      ? raw.poses.filter((p) => validBox(p.box) && p.keypoints.length >= 17)
+      : [];
     const poses = allPoses.filter((p) => p.score >= thresholds.pose);
 
     // 1) 人员候选：COCO person 优先；PPE 模型的 person 与姿态框作为兜底，按 IoU 去重。
@@ -268,7 +416,9 @@ export class SafetyAnalyzer {
     };
 
     const cocoPersons = detections.filter((d) => d.model === 'coco' && d.label === 'person' && d.score >= thresholds.person);
-    const ppePersons = detections.filter((d) => d.model === 'ppe' && d.label === 'person' && d.score >= thresholds.ppe);
+    const ppePersons = ppeAvailable
+      ? detections.filter((d) => d.model === 'ppe' && d.label === 'person' && d.score >= thresholds.ppe)
+      : [];
     for (const d of cocoPersons) addCandidate(d.box, d.score);
     for (const d of ppePersons) addCandidate(d.box, d.score);
     for (const p of poses) addCandidate(p.box, p.score);
@@ -345,7 +495,7 @@ export class SafetyAnalyzer {
     // 4) PPE 检测归属：一个 PPE 框只归属于一个人员，避免多人重叠时共享
     const buckets = new Map<number, PpeBucket>();
     for (const { track } of candidateTrack) buckets.set(track.id, { hats: [], nohats: [], vests: [], novests: [] });
-    for (const det of detections) {
+    for (const det of ppeAvailable ? detections : []) {
       if (det.model !== 'ppe' || !['hat', 'nohat', 'vest', 'novest'].includes(det.label)) continue;
       if (det.score < thresholds.ppe) continue;
       const center = centerOf(det.box);
@@ -400,10 +550,10 @@ export class SafetyAnalyzer {
         torsoVisible = headVisible;
       }
 
-      // PPE 状态
+      // PPE 状态（behavior 档没有 PPE 模型：一律 unknown，绝不把“无检测”当作缺失）
       let helmet: PersonAnalysis['helmet'] = 'unknown';
       let vest: PersonAnalysis['vest'] = 'unknown';
-      if (!tooSmall) {
+      if (!tooSmall && ppeAvailable) {
         const bucket = buckets.get(track.id)!;
         const topHat = highest(bucket.hats);
         const topNoHat = highest(bucket.nohats);
@@ -445,6 +595,7 @@ export class SafetyAnalyzer {
       let restrictedZoneName: string | undefined;
       for (const zone of config.zones) {
         if (!zone.enabled || zone.points.length < 3) continue;
+        if (!isScheduleActive(zone.schedule, now)) continue;
         if (pointInPolygon(foot, zone.points)) {
           inZones.push(zone.name);
           if (zone.kind === 'restricted') {
@@ -459,6 +610,31 @@ export class SafetyAnalyzer {
       // 姿态
       const posture: Posture =
         !tooSmall && hasPose && pose ? classifyPosture(pose, box, track.speed) : 'unknown';
+
+      // 行为规则证据（启发式、默认关闭；依赖姿态/轨迹/手机/区域数据）
+      const runningBad =
+        hasPose && !tooSmall && posture === 'walking' && track.speed >= RUN_SPEED;
+      const sleepingBad =
+        hasPose &&
+        !tooSmall &&
+        !phone &&
+        !underCar &&
+        track.speed <= SLEEP_MAX_SPEED &&
+        SLEEP_POSTURES.includes(posture);
+      const climbingEv =
+        hasPose &&
+        pose &&
+        !tooSmall &&
+        !underCar &&
+        posture !== 'lying' &&
+        posture !== 'sitting' &&
+        posture !== 'crouching'
+          ? climbingEvidence(pose, box)
+          : null;
+      const smokingEv =
+        hasPose && pose && !tooSmall && !phone && !underCar && posture !== 'lying'
+          ? smokingEvidence(pose, box)
+          : null;
 
       persons.push({
         trackId: track.id,
@@ -484,7 +660,14 @@ export class SafetyAnalyzer {
       ): void => {
         const setting = config.rules[key];
         const timer = track.timers[key];
-        if (!setting.enabled || !bad) {
+        // 规则需同时满足：启用、当前模型档位支持、处于生效时段、条件成立。
+        // 任一不满足都清空确认计时（保留 lastAlertAt 冷却），避免跨时段/跨档位累计。
+        if (
+          !setting.enabled ||
+          !isRuleSupportedByProfile(profile, key) ||
+          !isScheduleActive(setting.schedule, now) ||
+          !bad
+        ) {
           delete timer.firstBadAt;
           return;
         }
@@ -548,6 +731,77 @@ export class SafetyAnalyzer {
           : '',
         restrictedZoneName ? `检测到人员进入禁区「${restrictedZoneName}」，请立即离开` : RULE_META.zone.speech,
         restrictedZoneName ? { zoneName: restrictedZoneName, zoneKind: 'restricted' } : undefined,
+      );
+
+      // 行为规则（默认关闭；判断依据与阈值见文件顶部常量）
+      const postureLabel = POSTURE_LABELS[posture] ?? posture;
+      trigger(
+        'running',
+        runningBad,
+        runningBad
+          ? `人员 #${track.id}：持续快速移动（估速 ${track.speed.toFixed(2)} 归一化位移/秒，阈值 ${RUN_SPEED}）`
+          : '',
+        undefined,
+        runningBad
+          ? {
+              confidence: cand.score,
+              posture,
+              speed: round3(track.speed),
+              threshold: RUN_SPEED,
+            }
+          : undefined,
+      );
+      trigger(
+        'sleeping',
+        sleepingBad,
+        sleepingBad
+          ? `人员 #${track.id}：持续保持${postureLabel}且基本静止（估速 ${track.speed.toFixed(2)}，未检测到手机）`
+          : '',
+        undefined,
+        sleepingBad
+          ? {
+              confidence: cand.score,
+              posture,
+              speed: round3(track.speed),
+              threshold: SLEEP_MAX_SPEED,
+              phone: false,
+            }
+          : undefined,
+      );
+      trigger(
+        'climbing',
+        climbingEv !== null,
+        climbingEv
+          ? `人员 #${track.id}：双腕高于肩部并上探至头部以上（左腕 y=${climbingEv.leftWristY.toFixed(2)}，右腕 y=${climbingEv.rightWristY.toFixed(2)}，头部 y=${climbingEv.headY.toFixed(2)}）`
+          : '',
+        undefined,
+        climbingEv
+          ? {
+              confidence: cand.score,
+              posture,
+              leftWristY: round3(climbingEv.leftWristY),
+              rightWristY: round3(climbingEv.rightWristY),
+              headY: round3(climbingEv.headY),
+            }
+          : undefined,
+      );
+      trigger(
+        'smoking',
+        smokingEv !== null,
+        smokingEv
+          ? `人员 #${track.id}：${smokingEv.hand === 'left' ? '左' : '右'}手靠近口鼻且未检测到手机，疑似吸烟`
+          : '',
+        undefined,
+        smokingEv
+          ? {
+              confidence: cand.score,
+              posture,
+              hand: smokingEv.hand,
+              distanceRatio: round3(smokingEv.distanceRatio),
+              elbowAngle: Math.round(smokingEv.elbowAngle),
+              phone: false,
+            }
+          : undefined,
       );
     }
 

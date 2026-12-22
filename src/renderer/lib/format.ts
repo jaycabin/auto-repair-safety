@@ -32,6 +32,10 @@ export const RULE_TYPE_LABEL: Record<RuleKey, string> = {
   fall: '疑似跌倒',
   phone: '使用手机',
   zone: '禁区闯入',
+  running: '作业区奔跑',
+  sleeping: '疑似睡岗',
+  climbing: '疑似攀爬',
+  smoking: '疑似吸烟',
 };
 
 export function pad2(n: number): string {
@@ -46,6 +50,25 @@ export function formatDateTime(ts: number): string {
 export function formatShortDateTime(ts: number): string {
   const d = new Date(ts);
   return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+export function formatBytes(bytes: number): string {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value <= 0) return '0 B';
+  if (value < 1024) return `${Math.round(value)} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function fmtAuditTime(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const date =
+    d.getFullYear() === now.getFullYear()
+      ? `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+      : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return `${date} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
 export function formatClock(ts: number): string {

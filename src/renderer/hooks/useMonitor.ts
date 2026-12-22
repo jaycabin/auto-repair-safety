@@ -6,6 +6,7 @@ import type {
   CameraProfile,
   DetectRequest,
   EventRecord,
+  FrameHealth,
   PersonAnalysis,
   RtspFrame,
   RtspStartResult,
@@ -58,6 +59,7 @@ export interface MonitorController {
   inferenceMs: number | null;
   fps: number;
   modelReady: boolean;
+  frameHealth: FrameHealth | null;
   start: () => Promise<void>;
   stop: () => Promise<void>;
   clearOverlay: () => void;
@@ -142,6 +144,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
   const [inferenceMs, setInferenceState] = useState<number | null>(null);
   const [fps, setFpsState] = useState(0);
   const [modelReady, setModelReadyState] = useState(false);
+  const [frameHealth, setFrameHealthState] = useState<FrameHealth | null>(null);
 
   // 供异步流程读取的最新值
   const sourceModeRef = useRef<SourceMode>(sourceMode);
@@ -157,6 +160,13 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
   const fpsStampsRef = useRef<number[]>([]);
   const demoPaintedRef = useRef(false);
   const rtspStoppingRef = useRef(false);
+  const rtspShouldRunRef = useRef(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const startInternalRef = useRef<(mode: SourceMode, override?: { deviceId?: string }) => Promise<void>>(
+    async () => undefined,
+  );
+  const scheduleRtspReconnectRef = useRef<() => void>(() => undefined);
   const configRef = useRef(config);
   const cameraRef = useRef(camera);
   const isDemoRef = useRef(isDemo);
@@ -205,7 +215,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
       setSourceModeState('demo');
       return;
     }
-    const saved = config.activeSource;
+    const saved = camera?.source ?? config.activeSource;
     if (!saved) return;
     if (saved.type === 'webcam') {
       sourceModeRef.current = 'webcam';
@@ -226,6 +236,75 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
       setSourceModeState('file');
     }
   }, [config, isDemo]);
+
+  /* 切换工位时恢复该工位保存的视频源（App 在真实模式下会先停止当前视频源）。 */
+  const cameraSwitchRef = useRef(camera?.id ?? '');
+  useEffect(() => {
+    const id = camera?.id ?? '';
+    if (!id || id === cameraSwitchRef.current) return;
+    cameraSwitchRef.current = id;
+    setSourceErrorState(null);
+    setDetectErrorState(null);
+    setRtspFrameState(null);
+    setFrameHealthState(null);
+    if (isDemo) {
+      sourceModeRef.current = 'demo';
+      setSourceModeState('demo');
+      setRtspStateState('idle');
+      return;
+    }
+    const video = videoRef.current;
+    if (video) {
+      try {
+        video.pause();
+      } catch {
+        /* 忽略 */
+      }
+      video.srcObject = null;
+      video.removeAttribute('src');
+    }
+    const stream = streamRef.current;
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop();
+      streamRef.current = null;
+    }
+    if (fileUrlRef.current) {
+      try {
+        URL.revokeObjectURL(fileUrlRef.current);
+      } catch {
+        /* 忽略 */
+      }
+      fileUrlRef.current = null;
+    }
+    rtspImgRef.current = null;
+    setFileNameState(null);
+    setRtspStateState('idle');
+    const saved = camera?.source ?? null;
+    if (saved?.type === 'rtsp') {
+      sourceModeRef.current = 'rtsp';
+      setSourceModeState('rtsp');
+      rtspUrlRef.current = saved.url ?? '';
+      setRtspUrlState(saved.url ?? '');
+      deviceIdRef.current = '';
+      setDeviceIdState('');
+    } else if (saved?.type === 'file') {
+      sourceModeRef.current = 'file';
+      setSourceModeState('file');
+      rtspUrlRef.current = '';
+      setRtspUrlState('');
+      deviceIdRef.current = '';
+      setDeviceIdState('');
+    } else {
+      sourceModeRef.current = 'webcam';
+      setSourceModeState('webcam');
+      rtspUrlRef.current = '';
+      setRtspUrlState('');
+      const nextDevice = saved?.type === 'webcam' ? saved.deviceId ?? '' : '';
+      deviceIdRef.current = nextDevice;
+      setDeviceIdState(nextDevice);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera?.id, isDemo]);
 
   useEffect(() => {
     void refreshDevices();
@@ -287,6 +366,37 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     [captureSourceToCanvas],
   );
 
+  /* ---------------- RTSP 断线自动重连 ---------------- */
+  const clearRtspReconnect = useCallback(() => {
+    if (reconnectTimerRef.current != null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleRtspReconnect = useCallback(() => {
+    if (reconnectTimerRef.current != null) return;
+    if (!rtspShouldRunRef.current || sourceModeRef.current !== 'rtsp') return;
+    const attempt = reconnectAttemptRef.current + 1;
+    reconnectAttemptRef.current = attempt;
+    const delay = Math.min(30000, 2000 * 2 ** Math.min(attempt - 1, 4));
+    setSourceErrorState(`RTSP 连接中断，正在重连（第 ${attempt} 次，${Math.round(delay / 1000)} 秒后）…`);
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (!rtspShouldRunRef.current || sourceModeRef.current !== 'rtsp') return;
+      if (startingRef.current || runningRef.current) return;
+      void startInternalRef.current('rtsp')
+        .then(() => {
+          if (runningRef.current) reconnectAttemptRef.current = 0;
+        })
+        .catch(() => {
+          if (rtspShouldRunRef.current) scheduleRtspReconnectRef.current();
+        });
+    }, delay);
+  }, []);
+
+  scheduleRtspReconnectRef.current = scheduleRtspReconnect;
+
   /* ---------------- 检测循环（按 analysisFps 调度，避免请求堆叠） ---------------- */
   const runDetectionRef = useRef<() => Promise<void>>(async () => undefined);
   runDetectionRef.current = async () => {
@@ -297,11 +407,18 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     const jpegDataUrl = captureSourceToCanvas(640, 0.72);
     if (!jpegDataUrl) return;
     const startedAt = performance.now();
+    const healthSource: DetectRequest['source'] =
+      sourceModeRef.current === 'webcam'
+        ? 'webcam'
+        : sourceModeRef.current === 'rtsp'
+          ? 'rtsp'
+          : 'file';
     const request: DetectRequest = {
       cameraId: cam.id,
       frameId: `frame-${session}-${++frameSeqRef.current}`,
       jpegDataUrl,
       timestamp: Date.now(),
+      source: healthSource,
     };
     try {
       const result = await currentApi.detect(request);
@@ -309,10 +426,12 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
       const elapsed = performance.now() - startedAt;
       if (!result.ok) {
         setDetectErrorState(result.error || '检测失败，请检查主进程与模型状态。');
+        setFrameHealthState(null);
         return;
       }
       setDetectErrorState(null);
       setModelReadyState(true);
+      setFrameHealthState(result.frameHealth ?? null);
       setPersons(Array.isArray(result.persons) ? result.persons : []);
       const roundTrip =
         typeof result.timings?.roundTripMs === 'number' ? result.timings.roundTripMs : elapsed;
@@ -333,6 +452,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     } catch (error) {
       if (sessionRef.current !== session) return;
       setDetectErrorState(friendlyError(error, '检测请求失败，请检查主进程/模型状态。'));
+      setFrameHealthState(null);
     }
   };
 
@@ -443,8 +563,12 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
         setLatencyState(null);
         setInferenceState(null);
         setModelReadyState(false);
+        setFrameHealthState(null);
         fpsStampsRef.current = [];
-        setSourceErrorState(status.error || 'RTSP 视频流已断开，请检查网络与摄像头地址。');
+        rtspShouldRunRef.current = true;
+        setRtspStateState('connecting');
+        setSourceErrorState(status.error || 'RTSP 视频流已断开');
+        scheduleRtspReconnectRef.current();
       }
     });
   }, [api, applyFrameSize]);
@@ -452,6 +576,9 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
   /* ---------------- 启动 / 停止 ---------------- */
   const stopInternal = useCallback(async () => {
     const mode = sourceModeRef.current;
+    rtspShouldRunRef.current = false;
+    clearRtspReconnect();
+    reconnectAttemptRef.current = 0;
     sessionRef.current += 1;
     runningRef.current = false;
     startingRef.current = false;
@@ -464,6 +591,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     setLatencyState(null);
     setInferenceState(null);
     setModelReadyState(false);
+    setFrameHealthState(null);
     setDetectErrorState(null);
     fpsStampsRef.current = [];
     demoPaintedRef.current = false;
@@ -511,7 +639,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     } catch {
       /* 忽略重置失败：不阻塞停止流程 */
     }
-  }, []);
+  }, [clearRtspReconnect]);
 
   const startInternal = useCallback(
     async (mode: SourceMode, override?: { deviceId?: string }) => {
@@ -529,6 +657,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
       }
       setSourceErrorState(null);
       setDetectErrorState(null);
+      setFrameHealthState(null);
       setPersons([]);
       setFpsState(0);
       setLatencyState(null);
@@ -674,6 +803,10 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
         startedOk = true;
         runningRef.current = true;
         setRunningState(true);
+        if (mode === 'rtsp') {
+          rtspShouldRunRef.current = true;
+          reconnectAttemptRef.current = 0;
+        }
       } catch (error) {
         if (mode === 'webcam') {
           const stream = streamRef.current;
@@ -729,14 +862,20 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
         }
       }
     },
-    [applyFrameSize, refreshDevices],
+    [applyFrameSize, clearRtspReconnect, refreshDevices],
   );
+
+  startInternalRef.current = startInternal;
 
   const start = useCallback(async () => {
     if (startingRef.current || runningRef.current) return;
     primeAudio();
+    if (sourceModeRef.current === 'rtsp') {
+      clearRtspReconnect();
+      reconnectAttemptRef.current = 0;
+    }
     await startInternal(sourceModeRef.current);
-  }, [startInternal]);
+  }, [clearRtspReconnect, startInternal]);
 
   const stop = useCallback(async () => {
     if (startingRef.current) return;
@@ -753,13 +892,18 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
       if (runningRef.current) {
         await stopInternal();
       }
+      if (mode !== 'rtsp') {
+        rtspShouldRunRef.current = false;
+        clearRtspReconnect();
+        reconnectAttemptRef.current = 0;
+      }
       sourceModeRef.current = mode;
       setSourceModeState(mode);
       setSourceErrorState(null);
       setDetectErrorState(null);
       if (mode !== 'rtsp') setRtspStateState('idle');
     },
-    [stopInternal],
+    [clearRtspReconnect, stopInternal],
   );
 
   const selectDevice = useCallback(
@@ -819,6 +963,11 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
   useEffect(() => {
     return () => {
       runningRef.current = false;
+      rtspShouldRunRef.current = false;
+      if (reconnectTimerRef.current != null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
       sessionRef.current += 1;
       const stream = streamRef.current;
       if (stream) {
@@ -875,6 +1024,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     inferenceMs,
     fps,
     modelReady,
+    frameHealth,
     start,
     stop,
     clearOverlay,

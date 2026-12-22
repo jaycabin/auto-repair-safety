@@ -7,19 +7,34 @@ import {
   createDefaultConfig,
 } from '../../shared/defaults';
 import type {
+  AddSampleResult,
   AppConfig,
   AppInfo,
+  AuditRecord,
   AutoRepairApi,
+  BackupExportResult,
+  BackupImportResult,
+  ClearSamplesResult,
   DetectRequest,
   DetectResult,
   EventRecord,
+  EventReviewBatchResult,
+  EventReviewChange,
   ExportResult,
+  JsonOpenResult,
+  NotificationTestResult,
   PersonAnalysis,
+  RetentionRunResult,
   ReviewStatus,
   RtspFrame,
   RtspStartResult,
   RtspStatus,
   RuleKey,
+  SampleSummary,
+  SecurityResult,
+  SecurityState,
+  StorageInfo,
+  WebhookChannel,
   Zone,
   ZoneKind,
 } from '../../shared/types';
@@ -119,6 +134,106 @@ export function createMockApi(): MockAutoRepairApi {
   let rtspTimer: number | null = null;
   const rtspFrameCallbacks = new Set<(frame: RtspFrame) => void>();
   const rtspStatusCallbacks = new Set<(status: RtspStatus) => void>();
+  let eventsChangedCallback: (() => void) | null = null;
+
+  /* 浏览器演示的安全/审计/样本状态（仅当前页面内存；刷新后重置） */
+  let demoPin = '';
+  let demoUnlocked = true;
+  let demoActor = '演示值班员';
+  let auditSeq = 0;
+  const demoAudit: AuditRecord[] = [];
+  const demoSamples = new Map<string, { eventId: string; note?: string; createdAt: number; bytes: number }>();
+
+  function addAudit(action: string, detail?: string): void {
+    demoAudit.unshift({
+      id: `demo-audit-${Date.now().toString(36)}-${(++auditSeq).toString(36)}`,
+      at: Date.now(),
+      actor: demoActor,
+      action,
+      detail,
+    });
+    if (demoAudit.length > 300) demoAudit.length = 300;
+  }
+
+  function demoLocked(): boolean {
+    return !!demoPin && !demoUnlocked;
+  }
+
+  function demoState(): SecurityState {
+    return {
+      pinSet: !!demoPin,
+      unlocked: !demoPin || demoUnlocked,
+      actor: demoActor,
+    };
+  }
+
+  function notifyEventsChanged(): void {
+    try {
+      eventsChangedCallback?.();
+    } catch {
+      /* 忽略演示回调异常 */
+    }
+  }
+
+  function demoDownload(name: string, mime: string, text: string): ExportResult {
+    try {
+      if (typeof document === 'undefined') return { saved: false, error: '当前环境不支持文件下载' };
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          /* 忽略 */
+        }
+      }, 2000);
+      return { saved: true, path: `演示模式 · 浏览器下载/${name}` };
+    } catch (error) {
+      return { saved: false, error: error instanceof Error ? error.message : '触发浏览器下载失败' };
+    }
+  }
+
+  function pickJsonFile(): Promise<JsonOpenResult> {
+    if (typeof document === 'undefined') {
+      return Promise.resolve({ opened: false, error: '当前环境不支持选择文件' });
+    }
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json,application/json';
+      input.style.display = 'none';
+      let settled = false;
+      const finish = (result: JsonOpenResult) => {
+        if (settled) return;
+        settled = true;
+        input.remove();
+        resolve(result);
+      };
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) {
+          finish({ opened: false, canceled: true });
+          return;
+        }
+        void file
+          .text()
+          .then((text) => finish({ opened: true, data: text, path: file.name }))
+          .catch((error: unknown) =>
+            finish({ opened: false, error: error instanceof Error ? error.message : '读取文件失败' }),
+          );
+      });
+      input.addEventListener('cancel', () => finish({ opened: false, canceled: true }));
+      document.body.appendChild(input);
+      input.click();
+    });
+  }
 
   function emitStatus(status: RtspStatus): void {
     for (const cb of rtspStatusCallbacks) {
@@ -181,13 +296,27 @@ export function createMockApi(): MockAutoRepairApi {
     const now = Date.now();
     const rule = cam.rules[type];
     const snapshot = renderDemoFrameDataUrl(cam.zones, now, 960, 540) ?? undefined;
-    const trackByType: Record<RuleKey, number> = { helmet: 12, vest: 27, fall: 41, phone: 35, zone: 58 };
+    const trackByType: Record<RuleKey, number> = {
+      helmet: 12,
+      vest: 27,
+      fall: 41,
+      phone: 35,
+      zone: 58,
+      running: 63,
+      sleeping: 71,
+      climbing: 18,
+      smoking: 44,
+    };
     const postureByType: Record<RuleKey, string> = {
       helmet: 'walking',
       vest: 'standing',
       fall: 'lying',
       phone: 'crouching',
       zone: 'standing',
+      running: 'walking',
+      sleeping: 'sitting',
+      climbing: 'standing',
+      smoking: 'standing',
     };
     const restricted = cam.zones.find((z) => z.enabled !== false && z.kind === 'restricted');
     const extra: { zoneName?: string; zoneKind?: ZoneKind; posture?: string; manual?: boolean } = {
@@ -264,6 +393,7 @@ export function createMockApi(): MockAutoRepairApi {
     async saveConfig(next: AppConfig): Promise<AppConfig> {
       config = normalizeConfig(next);
       persistDemoConfig(config);
+      addAudit('config_saved', '保存配置');
       return clone(config);
     },
 
@@ -383,12 +513,49 @@ export function createMockApi(): MockAutoRepairApi {
       if (!target) return null;
       target.reviewStatus = status;
       if (note !== undefined) target.reviewNote = note;
+      target.reviewedAt = Date.now();
+      target.reviewedBy = demoActor;
       const pending = pendingEvents.find((event) => event.id === id);
       if (pending) {
         pending.reviewStatus = status;
         if (note !== undefined) pending.reviewNote = note;
+        pending.reviewedAt = target.reviewedAt;
+        pending.reviewedBy = target.reviewedBy;
       }
+      addAudit('event_reviewed', `${target.title} → ${status}`);
       return clone(target);
+    },
+
+    async updateEventReviews(changes: EventReviewChange[]): Promise<EventReviewBatchResult> {
+      const updated: EventRecord[] = [];
+      const missing: string[] = [];
+      for (const change of Array.isArray(changes) ? changes : []) {
+        if (!change || typeof change.id !== 'string') continue;
+        const target = events.find((event) => event.id === change.id);
+        if (!target) {
+          missing.push(change.id);
+          continue;
+        }
+        target.reviewStatus = change.status;
+        if (change.note !== undefined) target.reviewNote = change.note;
+        target.reviewedAt = Date.now();
+        target.reviewedBy = demoActor;
+        const pending = pendingEvents.find((event) => event.id === change.id);
+        if (pending) {
+          pending.reviewStatus = change.status;
+          if (change.note !== undefined) pending.reviewNote = change.note;
+          pending.reviewedAt = target.reviewedAt;
+          pending.reviewedBy = target.reviewedBy;
+        }
+        updated.push(clone(target));
+      }
+      if (updated.length) addAudit('events_reviewed_batch', `${updated.length} 条 → ${changes[0]?.status ?? ''}`);
+      return { updated, missing };
+    },
+
+    async getEventClip(_id: string): Promise<string | null> {
+      // 演示模式不生成真实短视频
+      return null;
     },
 
     async clearEvents(): Promise<void> {
@@ -396,34 +563,195 @@ export function createMockApi(): MockAutoRepairApi {
       pendingEvents.length = 0;
       conditions.clear();
       lastFired.clear();
+      addAudit('events_cleared', '清空事件');
     },
 
     async saveCsv(csv: string, defaultName: string): Promise<ExportResult> {
-      try {
-        if (typeof document === 'undefined') return { saved: false, error: '当前环境不支持文件下载' };
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = defaultName;
-        link.style.display = 'none';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => {
-          try {
-            URL.revokeObjectURL(url);
-          } catch {
-            /* 忽略 */
-          }
-        }, 2000);
-        return { saved: true, path: `演示模式 · 浏览器下载/${defaultName}` };
-      } catch (error) {
-        return {
-          saved: false,
-          error: error instanceof Error ? error.message : '触发浏览器下载失败',
-        };
+      return demoDownload(defaultName, 'text/csv;charset=utf-8', csv);
+    },
+
+    async saveJson(json: string, defaultName: string): Promise<ExportResult> {
+      return demoDownload(defaultName, 'application/json;charset=utf-8', json);
+    },
+
+    async openJson(): Promise<JsonOpenResult> {
+      return pickJsonFile();
+    },
+
+    async getStorageInfo(): Promise<StorageInfo> {
+      const snapBytes = events.reduce((sum, event) => sum + (event.snapshotDataUrl?.length ?? 0), 0);
+      return {
+        dataDir: '浏览器演示（localStorage / 内存）',
+        events: events.length,
+        snapshots: events.filter((event) => event.snapshotDataUrl).length,
+        clips: 0,
+        samples: demoSamples.size,
+        snapshotsBytes: snapBytes,
+        clipsBytes: 0,
+        samplesBytes: [...demoSamples.values()].reduce((sum, item) => sum + item.bytes, 0),
+        auditBytes: JSON.stringify(demoAudit).length,
+        totalBytes: snapBytes + JSON.stringify(demoAudit).length,
+        retention: config.retention,
+      };
+    },
+
+    async runRetention(): Promise<RetentionRunResult> {
+      addAudit('retention_run', '演示模式：无本地文件可清理');
+      return {
+        removedEvents: 0,
+        removedSnapshots: 0,
+        removedClips: 0,
+        freedBytes: 0,
+        remainingEvents: events.length,
+        ranAt: Date.now(),
+      };
+    },
+
+    async exportBackup(): Promise<BackupExportResult> {
+      const bundle = {
+        format: 'autorepairguard-backup',
+        version: 2,
+        exportedAt: Date.now(),
+        config,
+        events,
+      };
+      const result = demoDownload('autorepairguard-backup.json', 'application/json;charset=utf-8', JSON.stringify(bundle));
+      return { ...result, events: events.length, bytes: JSON.stringify(bundle).length };
+    },
+
+    async importBackup(): Promise<BackupImportResult> {
+      const picked = await pickJsonFile();
+      if (picked.canceled) return { imported: false, canceled: true };
+      if (!picked.opened || !picked.data) {
+        return { imported: false, error: picked.error ?? '未选择备份文件' };
       }
+      try {
+        const bundle = JSON.parse(picked.data) as { format?: string; config?: AppConfig; events?: EventRecord[] };
+        if (bundle.format !== 'autorepairguard-backup' || !bundle.config || !Array.isArray(bundle.events)) {
+          return { imported: false, error: '备份文件格式不正确' };
+        }
+        config = normalizeConfig(bundle.config);
+        persistDemoConfig(config);
+        events = bundle.events.filter((event) => event && typeof event.id === 'string');
+        addAudit('backup_imported', `${events.length} 条事件`);
+        notifyEventsChanged();
+        return { imported: true, config: clone(config), eventsCount: events.length };
+      } catch (error) {
+        return { imported: false, error: error instanceof Error ? error.message : '导入失败' };
+      }
+    },
+
+    async getSampleSummary(): Promise<SampleSummary> {
+      const values = [...demoSamples.values()];
+      return {
+        count: values.length,
+        bytes: values.reduce((sum, item) => sum + item.bytes, 0),
+        lastAt: values.reduce((max, item) => Math.max(max, item.createdAt), 0) || undefined,
+      };
+    },
+
+    async addMisreportSample(eventId: string, note?: string): Promise<AddSampleResult> {
+      const target = events.find((event) => event.id === eventId);
+      if (!target) return { saved: false, error: '事件不存在', count: demoSamples.size };
+      if (!demoSamples.has(eventId)) {
+        demoSamples.set(eventId, {
+          eventId,
+          note,
+          createdAt: Date.now(),
+          bytes: target.snapshotDataUrl?.length ?? 0,
+        });
+        target.sampleSavedAt = Date.now();
+        addAudit('sample_added', target.title);
+      }
+      return { saved: true, id: eventId, count: demoSamples.size };
+    },
+
+    async exportMisreportSamples(): Promise<ExportResult> {
+      const samples = [...demoSamples.values()].map((item) => ({
+        ...item,
+        event: events.find((event) => event.id === item.eventId),
+      }));
+      const result = demoDownload(
+        'autorepairguard-samples.json',
+        'application/json;charset=utf-8',
+        JSON.stringify({ format: 'autorepairguard-samples', version: 2, exportedAt: Date.now(), samples }),
+      );
+      addAudit('samples_exported', `${samples.length} 条`);
+      return result;
+    },
+
+    async clearMisreportSamples(): Promise<ClearSamplesResult> {
+      const removed = demoSamples.size;
+      demoSamples.clear();
+      addAudit('samples_cleared', `${removed} 条`);
+      return { cleared: true, removed };
+    },
+
+    async getSecurityState(): Promise<SecurityState> {
+      return demoState();
+    },
+
+    async setSecurityPin(pin: string, currentPin?: string, actor?: string): Promise<SecurityResult> {
+      if (!/^\d{4,8}$/.test(String(pin ?? ''))) {
+        return { ok: false, error: 'PIN 需为 4–8 位数字', state: demoState() };
+      }
+      if (demoPin) {
+        if (demoLocked() && currentPin !== demoPin) {
+          return { ok: false, error: '当前 PIN 不正确', state: demoState() };
+        }
+        if (currentPin !== undefined && currentPin !== demoPin) {
+          return { ok: false, error: '当前 PIN 不正确', state: demoState() };
+        }
+      }
+      demoPin = String(pin);
+      demoUnlocked = true;
+      if (actor && actor.trim()) demoActor = actor.trim().slice(0, 40);
+      addAudit('pin_set', '设置管理 PIN');
+      return { ok: true, state: demoState() };
+    },
+
+    async clearSecurityPin(pin: string): Promise<SecurityResult> {
+      if (!demoPin) return { ok: true, state: demoState() };
+      if (String(pin ?? '') !== demoPin) {
+        return { ok: false, error: 'PIN 不正确', state: demoState() };
+      }
+      demoPin = '';
+      demoUnlocked = true;
+      addAudit('pin_cleared', '清除管理 PIN');
+      return { ok: true, state: demoState() };
+    },
+
+    async unlockSecurity(pin: string, actor?: string): Promise<SecurityResult> {
+      if (!demoPin) {
+        if (actor && actor.trim()) demoActor = actor.trim().slice(0, 40);
+        return { ok: true, state: demoState() };
+      }
+      if (String(pin ?? '') !== demoPin) {
+        addAudit('unlock_failed', 'PIN 不正确');
+        return { ok: false, error: 'PIN 不正确', state: demoState() };
+      }
+      demoUnlocked = true;
+      if (actor && actor.trim()) demoActor = actor.trim().slice(0, 40);
+      addAudit('unlock', '解锁管理');
+      return { ok: true, state: demoState() };
+    },
+
+    async lockSecurity(): Promise<SecurityState> {
+      demoUnlocked = false;
+      addAudit('lock', '锁定管理');
+      return demoState();
+    },
+
+    async getAudit(limit?: number): Promise<AuditRecord[]> {
+      const n = Math.max(1, Math.min(500, Number(limit) || 100));
+      return clone(demoAudit.slice(0, n));
+    },
+
+    async testNotification(channel: WebhookChannel): Promise<NotificationTestResult> {
+      if (!channel || !/^https?:\/\//i.test(channel.url ?? '')) {
+        return { ok: false, error: 'Webhook 地址需以 http:// 或 https:// 开头' };
+      }
+      return { ok: true, status: 200 };
     },
 
     async openDataDir(): Promise<void> {
@@ -491,6 +819,14 @@ export function createMockApi(): MockAutoRepairApi {
 
     onRtspStatus(callback: (status: RtspStatus) => void): void {
       rtspStatusCallbacks.add(callback);
+    },
+
+    onEventsChanged(callback: () => void): void {
+      eventsChangedCallback = callback;
+    },
+
+    onMuteShortcut(_callback: () => void): void {
+      // 演示模式没有系统级快捷键
     },
   };
 

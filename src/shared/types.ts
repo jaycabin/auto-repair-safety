@@ -3,14 +3,27 @@
  * 主进程、预加载、渲染进程、视觉 worker 与测试都必须以本文件为准。
  */
 
-export type RuleKey = 'helmet' | 'vest' | 'fall' | 'phone' | 'zone';
+export type RuleKey =
+  | 'helmet'
+  | 'vest'
+  | 'fall'
+  | 'phone'
+  | 'zone'
+  | 'running'
+  | 'sleeping'
+  | 'climbing'
+  | 'smoking';
 export type Severity = 'high' | 'medium' | 'low';
 export type Sensitivity = 'low' | 'standard' | 'high';
+/** 检测模型档位：标准（全部）、轻量（人员+PPE）、行为（人员+姿态） */
+export type ModelProfile = 'standard' | 'lite' | 'behavior';
+export type SpeechPolicy = 'all' | 'high';
 export type Posture = 'standing' | 'walking' | 'sitting' | 'crouching' | 'bending' | 'lying' | 'unknown';
 export type PpeState = 'ok' | 'missing' | 'unknown';
 export type ReviewStatus = 'open' | 'confirmed' | 'false_positive';
 export type ZoneKind = 'restricted' | 'undercar';
 export type SourceType = 'webcam' | 'file' | 'rtsp';
+export type FrameHealthState = 'ok' | 'black' | 'covered' | 'frozen';
 
 export interface NormalizedPoint {
   x: number;
@@ -34,6 +47,13 @@ export interface Keypoint {
   score: number;
 }
 
+/** 本地时间时段；days 0=周日…6=周六。start/end 为 HH:mm；end <= start 表示跨午夜。 */
+export interface TimeWindow {
+  days: number[];
+  start: string;
+  end: string;
+}
+
 export interface Zone {
   id: string;
   name: string;
@@ -41,6 +61,8 @@ export interface Zone {
   enabled: boolean;
   /** 归一化多边形顶点，按顺序首尾闭合 */
   points: NormalizedPoint[];
+  /** 可选：仅在指定时段生效；缺省或空数组表示全天 */
+  schedule?: TimeWindow[];
 }
 
 export interface RuleSettings {
@@ -49,6 +71,15 @@ export interface RuleSettings {
   confirmSec: number;
   /** 同一人员+同一规则两次提醒的最小间隔（秒） */
   cooldownSec: number;
+  /** 可选：仅在指定时段生效；缺省或空数组表示全天 */
+  schedule?: TimeWindow[];
+}
+
+export interface ZoneTemplate {
+  id: string;
+  name: string;
+  kind: ZoneKind;
+  points: NormalizedPoint[];
 }
 
 export type RuleSettingsMap = Record<RuleKey, RuleSettings>;
@@ -58,6 +89,15 @@ export interface CameraProfile {
   name: string;
   zones: Zone[];
   rules: RuleSettingsMap;
+  /** 该工位/摄像头最近一次使用的视频源；为空时回退到 AppConfig.activeSource */
+  source?: SourceConfig | null;
+}
+
+export interface QuietHours {
+  enabled: boolean;
+  /** HH:mm，start > end 表示跨午夜 */
+  start: string;
+  end: string;
 }
 
 export interface GeneralSettings {
@@ -67,6 +107,61 @@ export interface GeneralSettings {
   audioEnabled: boolean;
   speechEnabled: boolean;
   showSkeleton: boolean;
+  /** 提示音音量 0..1 */
+  audioVolume: number;
+  /** 中文语音音色（SpeechSynthesis voiceURI）；空字符串表示系统默认 */
+  speechVoice: string;
+  /** 语速 0.5..2 */
+  speechRate: number;
+  /** 语音播报范围：全部告警 / 仅高优先级（提示音不受影响） */
+  speechPolicy: SpeechPolicy;
+  /** 未处理告警重复提醒间隔（分钟），0 表示关闭 */
+  repeatUnhandledMin: number;
+  /** 免打扰时段：关闭提示音与语音 */
+  quietHours: QuietHours;
+  /** 检测模型档位 */
+  modelProfile: ModelProfile;
+}
+
+/** 无人值守与值班窗口设置（主进程应用） */
+export interface DutySettings {
+  autoLaunch: boolean;
+  minimizeToTray: boolean;
+  alwaysOnTop: boolean;
+  startFullscreen: boolean;
+  /** 注册 Ctrl/Cmd+Shift+M 全局静音快捷键 */
+  muteShortcut: boolean;
+  /** 多工位轮巡（2–4 个工位轮流值守） */
+  rotateCameras: boolean;
+  /** 轮巡间隔（秒） */
+  rotateSec: number;
+}
+
+export interface RetentionSettings {
+  enabled: boolean;
+  /** 保留天数 */
+  days: number;
+  /** 本地数据总量上限（MB） */
+  maxStorageMb: number;
+}
+
+export interface WebhookChannel {
+  id: string;
+  name: string;
+  provider: 'generic' | 'wecom' | 'dingtalk' | 'feishu';
+  url: string;
+  /** 可选：钉钉/飞书加签密钥 */
+  secret?: string;
+  enabled: boolean;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  /** 达到该严重级别及以上的新事件才推送 */
+  minSeverity: Severity;
+  /** 推送文字中是否附带事件详情（时间/工位/规则） */
+  includeDetail: boolean;
+  channels: WebhookChannel[];
 }
 
 export interface SourceConfig {
@@ -82,10 +177,14 @@ export interface SourceConfig {
 }
 
 export interface AppConfig {
-  version: 1;
+  version: 2;
   activeCameraId: string;
   cameras: CameraProfile[];
   general: GeneralSettings;
+  duty: DutySettings;
+  retention: RetentionSettings;
+  notifications: NotificationSettings;
+  zoneTemplates?: ZoneTemplate[];
   activeSource?: SourceConfig | null;
 }
 
@@ -164,9 +263,28 @@ export interface EventRecord {
   };
   reviewStatus: ReviewStatus;
   reviewNote?: string;
+  reviewedAt?: number;
+  reviewedBy?: string;
   /** 仅 listEvents / detect 返回值携带，持久化文件中只存 snapshotFile */
   snapshotDataUrl?: string;
   snapshotFile?: string;
+  /** 事件前后短视频（WebM），仅持久化 clipFile；播放通过 getEventClip 懒加载 */
+  clipFile?: string;
+  clipReady?: boolean;
+  clipDurationMs?: number;
+  sampleSavedAt?: number;
+}
+
+export interface FrameHealth {
+  state: FrameHealthState;
+  /** 该异常连续出现的起始时间 */
+  since?: number;
+  /** 平均亮度 0..255 */
+  luma?: number;
+  /** 帧间变化量（越大变化越明显） */
+  motion?: number;
+  /** 画面检查消息（例如单帧读取失败） */
+  detail?: string;
 }
 
 export interface Timings {
@@ -183,6 +301,8 @@ export interface DetectRequest {
   jpegDataUrl: string;
   /** 发送时刻（Date.now()），用于对齐事件时间 */
   timestamp: number;
+  /** 当前画面源类型；主进程据此决定画面冻结等检查策略 */
+  source?: SourceType;
 }
 
 export interface DetectResult {
@@ -195,6 +315,8 @@ export interface DetectResult {
   persons: PersonAnalysis[];
   events: EventRecord[];
   timings: Timings;
+  /** 主进程的实时画面健康检查；无异常时可缺省 */
+  frameHealth?: FrameHealth;
 }
 
 /* ------------------------------------------------------------------ */
@@ -225,6 +347,105 @@ export interface ExportResult {
   saved: boolean;
   path?: string;
   error?: string;
+  canceled?: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* 复核 / 样本 / 留存备份 / 安全与审计                                  */
+/* ------------------------------------------------------------------ */
+
+export interface EventReviewChange {
+  id: string;
+  status: ReviewStatus;
+  note?: string;
+}
+
+export interface EventReviewBatchResult {
+  updated: EventRecord[];
+  missing: string[];
+}
+
+export interface StorageInfo {
+  dataDir: string;
+  events: number;
+  snapshots: number;
+  clips: number;
+  samples: number;
+  snapshotsBytes: number;
+  clipsBytes: number;
+  samplesBytes: number;
+  auditBytes: number;
+  totalBytes: number;
+  retention: RetentionSettings;
+}
+
+export interface RetentionRunResult {
+  removedEvents: number;
+  removedSnapshots: number;
+  removedClips: number;
+  freedBytes: number;
+  remainingEvents: number;
+  ranAt: number;
+}
+
+export interface BackupExportResult extends ExportResult {
+  events?: number;
+  snapshots?: number;
+  clips?: number;
+  bytes?: number;
+}
+
+export interface BackupImportResult {
+  imported: boolean;
+  canceled?: boolean;
+  error?: string;
+  config?: AppConfig;
+  eventsCount?: number;
+}
+
+export interface SampleSummary {
+  count: number;
+  bytes: number;
+  lastAt?: number;
+}
+
+export interface AddSampleResult {
+  saved: boolean;
+  id?: string;
+  count?: number;
+  error?: string;
+}
+
+export interface ClearSamplesResult {
+  cleared: boolean;
+  removed: number;
+  error?: string;
+}
+
+export interface SecurityState {
+  pinSet: boolean;
+  unlocked: boolean;
+  actor: string;
+}
+
+export interface SecurityResult {
+  ok: boolean;
+  error?: string;
+  state?: SecurityState;
+}
+
+export interface AuditRecord {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  detail?: string;
+}
+
+export interface NotificationTestResult {
+  ok: boolean;
+  status?: number;
+  error?: string;
 }
 
 /** 主进程解码 RTSP 后推送到渲染层的帧 */
@@ -245,6 +466,14 @@ export interface RtspStatus {
   error?: string;
 }
 
+export interface JsonOpenResult {
+  opened: boolean;
+  canceled?: boolean;
+  data?: string;
+  path?: string;
+  error?: string;
+}
+
 export interface AutoRepairApi {
   getAppInfo(): Promise<AppInfo>;
   getConfig(): Promise<AppConfig>;
@@ -252,9 +481,39 @@ export interface AutoRepairApi {
   detect(request: DetectRequest): Promise<DetectResult>;
   listEvents(): Promise<EventRecord[]>;
   updateEventReview(id: string, status: ReviewStatus, note?: string): Promise<EventRecord | null>;
+  /** 批量复核（同一批共享状态；逐条可不同）；返回实际更新与缺失的 id */
+  updateEventReviews(changes: EventReviewChange[]): Promise<EventReviewBatchResult>;
+  /** 懒加载事件的短视频 data URL；没有片段返回 null */
+  getEventClip(id: string): Promise<string | null>;
   clearEvents(): Promise<void>;
   saveCsv(csv: string, defaultName: string): Promise<ExportResult>;
+  saveJson(json: string, defaultName: string): Promise<ExportResult>;
+  openJson(): Promise<JsonOpenResult>;
   openDataDir(): Promise<void>;
+
+  /* 留存与备份 */
+  getStorageInfo(): Promise<StorageInfo>;
+  runRetention(): Promise<RetentionRunResult>;
+  exportBackup(): Promise<BackupExportResult>;
+  importBackup(): Promise<BackupImportResult>;
+
+  /* 误报样本库 */
+  getSampleSummary(): Promise<SampleSummary>;
+  addMisreportSample(eventId: string, note?: string): Promise<AddSampleResult>;
+  exportMisreportSamples(): Promise<ExportResult>;
+  clearMisreportSamples(): Promise<ClearSamplesResult>;
+
+  /* 管理锁定与审计 */
+  getSecurityState(): Promise<SecurityState>;
+  setSecurityPin(pin: string, currentPin?: string, actor?: string): Promise<SecurityResult>;
+  clearSecurityPin(pin: string): Promise<SecurityResult>;
+  unlockSecurity(pin: string, actor?: string): Promise<SecurityResult>;
+  lockSecurity(): Promise<SecurityState>;
+  getAudit(limit?: number): Promise<AuditRecord[]>;
+
+  /* 通知集成 */
+  testNotification(channel: WebhookChannel): Promise<NotificationTestResult>;
+
   /** 停止/切换视频源时重置主进程中的跟踪与确认计时，避免跨场景沿用旧轨迹 */
   resetVisionSession(): Promise<void>;
   /** RTSP 网络摄像头：主进程启动内置 FFmpeg 解码并推送帧 */
@@ -263,6 +522,10 @@ export interface AutoRepairApi {
   /** 注册全局回调；在 App 根组件注册一次即可，不需要返回值 */
   onRtspFrame(callback: (frame: RtspFrame) => void): void;
   onRtspStatus(callback: (status: RtspStatus) => void): void;
+  /** 事件在后台更新（例如短视频编码完成、留存清理）时通知界面刷新 */
+  onEventsChanged(callback: () => void): void;
+  /** 全局静音快捷键触发时通知界面切换运行期静音 */
+  onMuteShortcut(callback: () => void): void;
 }
 
 /* worker 通信协议 */

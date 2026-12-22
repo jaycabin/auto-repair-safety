@@ -1,24 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, ChangeEvent, MouseEvent } from 'react';
+import type { CSSProperties, ChangeEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowRight,
   Camera,
   Check,
   Crosshair,
+  Download,
   Eraser,
   Film,
   FlaskConical,
   Layers,
+  Magnet,
   MapPin,
   Maximize2,
   Minimize2,
   MonitorPlay,
   MousePointer2,
+  Plus,
   RadioTower,
   RefreshCw,
   Save,
   SlidersHorizontal,
+  Square,
+  Trash2,
   TriangleAlert,
   Undo2,
   Upload,
@@ -27,15 +32,20 @@ import {
 } from 'lucide-react';
 import type {
   AppConfig,
+  AutoRepairApi,
   CameraProfile,
   EventRecord,
+  FrameHealthState,
   NormalizedPoint,
   RuleKey,
   Zone,
   ZoneKind,
+  ZoneTemplate,
 } from '../../shared/types';
 import type { ToastKind } from '../appTypes';
 import type { MonitorController, SourceMode } from '../hooks/useMonitor';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Modal } from '../components/Modal';
 import { LiveOverlay } from '../components/LiveOverlay';
 import { RollingStartButton } from '../components/RollingStartButton';
 import {
@@ -57,13 +67,18 @@ import {
 export interface LivePageProps {
   active: boolean;
   isDemo: boolean;
+  api: AutoRepairApi;
   config: AppConfig;
   camera: CameraProfile;
   monitor: MonitorController;
   editRequest: number;
   notify: (kind: ToastKind, message: string) => void;
+  saveConfig: (next: AppConfig) => Promise<AppConfig>;
   saveZones: (zones: Zone[]) => Promise<AppConfig>;
   renameCamera: (name: string) => Promise<AppConfig>;
+  onSwitchCamera: (id: string) => Promise<void>;
+  onAddCamera: (name: string) => Promise<void>;
+  onDeleteCamera: (id: string) => Promise<void>;
   onDemoEvent: (type: RuleKey) => void;
   pendingAlert: EventRecord | null;
   pendingCount: number;
@@ -87,24 +102,82 @@ const DEMO_TRIGGERS: Array<{
   { type: 'helmet', label: '安全帽', icon: RULE_ICON.helmet, severity: 'medium' },
   { type: 'phone', label: '手机', icon: RULE_ICON.phone, severity: 'low' },
   { type: 'zone', label: '禁区', icon: MapPin, severity: 'high' },
+  { type: 'running', label: '奔跑', icon: RULE_ICON.running, severity: 'medium' },
+  { type: 'sleeping', label: '睡岗', icon: RULE_ICON.sleeping, severity: 'medium' },
+  { type: 'climbing', label: '攀爬', icon: RULE_ICON.climbing, severity: 'high' },
+  { type: 'smoking', label: '吸烟', icon: RULE_ICON.smoking, severity: 'medium' },
 ];
+
+const FRAME_HEALTH_LABEL: Record<FrameHealthState, string> = {
+  ok: '正常',
+  black: '画面黑屏',
+  covered: '镜头遮挡',
+  frozen: '画面冻结',
+};
+
+const TEMPLATE_FORMAT = 'autorepairguard-zone-templates';
+
+function extractTemplates(input: unknown): ZoneTemplate[] {
+  const raw = Array.isArray(input)
+    ? input
+    : input && typeof input === 'object' && Array.isArray((input as { templates?: unknown }).templates)
+      ? (input as { templates: unknown[] }).templates
+      : null;
+  if (!raw) throw new Error('模板格式不正确');
+  const out: ZoneTemplate[] = [];
+  for (const item of raw.slice(0, 50)) {
+    if (!item || typeof item !== 'object') continue;
+    const t = item as Partial<ZoneTemplate>;
+    if (!Array.isArray(t.points)) continue;
+    const points = t.points
+      .filter(
+        (p): p is NormalizedPoint =>
+          !!p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)),
+      )
+      .map((p) => ({ x: clamp01(Number(p.x)), y: clamp01(Number(p.y)) }));
+    if (points.length < 3) continue;
+    out.push({
+      id: genId('tpl'),
+      name: typeof t.name === 'string' && t.name.trim() ? t.name.trim().slice(0, 60) : '区域模板',
+      kind: t.kind === 'undercar' ? 'undercar' : 'restricted',
+      points,
+    });
+  }
+  return out;
+}
 
 export function LivePage({
   active,
   isDemo,
+  api,
   config,
   camera,
   monitor,
   editRequest,
   notify,
+  saveConfig,
   saveZones,
   renameCamera,
+  onSwitchCamera,
+  onAddCamera,
+  onDeleteCamera,
   onDemoEvent,
   pendingAlert,
   pendingCount,
   onOpenEvent,
 }: LivePageProps) {
   const [editing, setEditing] = useState(false);
+  const [cameraManagerOpen, setCameraManagerOpen] = useState(false);
+  const [newCameraName, setNewCameraName] = useState('');
+  const [cameraBusy, setCameraBusy] = useState<string | null>(null);
+  const [cameraError, setCameraError] = useState('');
+  const [pendingDeleteCamera, setPendingDeleteCamera] = useState<CameraProfile | null>(null);
+  const [drawMode, setDrawMode] = useState<'polygon' | 'rect'>('polygon');
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [dragRect, setDragRect] = useState<{ start: NormalizedPoint; current: NormalizedPoint } | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [templateError, setTemplateError] = useState('');
   const [editKind, setEditKind] = useState<ZoneKind>('restricted');
   const [editName, setEditName] = useState('');
   const [draftPoints, setDraftPoints] = useState<NormalizedPoint[]>([]);
@@ -211,6 +284,7 @@ export function LivePage({
   useEffect(() => {
     if (!editing) return undefined;
     const onKey = (event: KeyboardEvent) => {
+      if (templateOpen || cameraManagerOpen) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeEditor();
@@ -230,7 +304,7 @@ export function LivePage({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, closeEditor]);
+  }, [editing, closeEditor, templateOpen, cameraManagerOpen]);
 
   /* 关闭“更多”浮层：点击外部或按 Esc */
   useEffect(() => {
@@ -253,13 +327,81 @@ export function LivePage({
     };
   }, []);
 
+  const snapPoint = (raw: NormalizedPoint): NormalizedPoint => {
+    const step = 0.05;
+    const x = snapEnabled ? Math.round(raw.x / step) * step : raw.x;
+    const y = snapEnabled ? Math.round(raw.y / step) * step : raw.y;
+    return {
+      x: Math.round(clamp01(x) * 10000) / 10000,
+      y: Math.round(clamp01(y) * 10000) / 10000,
+    };
+  };
+
+  const pointFromEvent = (
+    target: HTMLElement,
+    clientX: number,
+    clientY: number,
+  ): NormalizedPoint | null => {
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return snapPoint({
+      x: clamp01((clientX - rect.left) / rect.width),
+      y: clamp01((clientY - rect.top) / rect.height),
+    });
+  };
+
   const handleStageClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (!editing) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const x = clamp01((event.clientX - rect.left) / rect.width);
-    const y = clamp01((event.clientY - rect.top) / rect.height);
-    setDraftPoints((prev) => [...prev, { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 }]);
+    if (!editing || drawMode !== 'polygon') return;
+    if ((event.target as HTMLElement).closest('.draft-point')) return;
+    const point = pointFromEvent(event.currentTarget, event.clientX, event.clientY);
+    if (point) setDraftPoints((prev) => [...prev, point]);
+  };
+
+  const handleStagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!editing || drawMode !== 'rect') return;
+    if ((event.target as HTMLElement).closest('.draft-point')) return;
+    const point = pointFromEvent(event.currentTarget, event.clientX, event.clientY);
+    if (!point) return;
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* 忽略捕获失败 */
+    }
+    setDragRect({ start: point, current: point });
+  };
+
+  const handleStagePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRect) return;
+    const point = pointFromEvent(event.currentTarget, event.clientX, event.clientY);
+    if (point) setDragRect((prev) => (prev ? { ...prev, current: point } : prev));
+  };
+
+  const handleStagePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRect) return;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      /* 忽略释放失败 */
+    }
+    const { start, current } = dragRect;
+    setDragRect(null);
+    if (Math.abs(current.x - start.x) < 0.01 || Math.abs(current.y - start.y) < 0.01) return;
+    const minX = Math.min(start.x, current.x);
+    const maxX = Math.max(start.x, current.x);
+    const minY = Math.min(start.y, current.y);
+    const maxY = Math.max(start.y, current.y);
+    setDraftPoints([
+      { x: minX, y: minY },
+      { x: maxX, y: minY },
+      { x: maxX, y: maxY },
+      { x: minX, y: maxY },
+    ]);
+  };
+
+  const handleMoveDraftPoint = (index: number, raw: NormalizedPoint) => {
+    const point = snapPoint(raw);
+    setDraftPoints((prev) => prev.map((item, i) => (i === index ? point : item)));
   };
 
   const changeEditKind = (kind: ZoneKind) => {
@@ -298,6 +440,108 @@ export function LivePage({
     }
   };
 
+  const openTemplates = () => {
+    setTemplateError('');
+    setTemplateOpen(true);
+  };
+
+  const applyTemplate = (template: ZoneTemplate) => {
+    setDraftPoints(template.points.map((point) => ({ ...point })));
+    setEditKind(template.kind);
+    setEditName(template.name);
+    setDrawMode('polygon');
+    setDragRect(null);
+    setTemplateOpen(false);
+  };
+
+  const saveCurrentTemplate = async () => {
+    if (draftPoints.length < 3) {
+      setTemplateError('至少需要 3 个顶点');
+      return;
+    }
+    const existing = config.zoneTemplates ?? [];
+    if (existing.length >= 30) {
+      setTemplateError('最多保存 30 个模板');
+      return;
+    }
+    setTemplateBusy(true);
+    setTemplateError('');
+    try {
+      const template: ZoneTemplate = {
+        id: genId('tpl'),
+        name: editName.trim() || `区域模板 ${existing.length + 1}`,
+        kind: editKind,
+        points: draftPoints.map((point) => ({ ...point })),
+      };
+      await saveConfig({ ...config, zoneTemplates: [...existing, template] });
+      notify('success', '已保存为模板。');
+    } catch (error) {
+      setTemplateError(friendlyError(error, '保存模板失败'));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const deleteTemplate = async (id: string) => {
+    const existing = config.zoneTemplates ?? [];
+    setTemplateBusy(true);
+    setTemplateError('');
+    try {
+      await saveConfig({ ...config, zoneTemplates: existing.filter((item) => item.id !== id) });
+    } catch (error) {
+      setTemplateError(friendlyError(error, '删除模板失败'));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const exportTemplates = async () => {
+    const templates = config.zoneTemplates ?? [];
+    if (!templates.length) {
+      setTemplateError('暂无模板');
+      return;
+    }
+    setTemplateBusy(true);
+    setTemplateError('');
+    try {
+      const result = await api.saveJson(
+        JSON.stringify({ format: TEMPLATE_FORMAT, version: 2, templates }),
+        `安修卫士-区域模板-${Date.now()}.json`,
+      );
+      if (result.saved) notify('success', '模板已导出。');
+      else if (!result.canceled) setTemplateError(result.error || '导出失败');
+    } catch (error) {
+      setTemplateError(friendlyError(error, '导出模板失败'));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const importTemplates = async () => {
+    setTemplateBusy(true);
+    setTemplateError('');
+    try {
+      const picked = await api.openJson();
+      if (picked.canceled) return;
+      if (!picked.opened || !picked.data) {
+        setTemplateError(picked.error || '读取模板失败');
+        return;
+      }
+      const imported = extractTemplates(JSON.parse(picked.data) as unknown);
+      if (!imported.length) {
+        setTemplateError('没有可导入的模板');
+        return;
+      }
+      const existing = config.zoneTemplates ?? [];
+      await saveConfig({ ...config, zoneTemplates: [...existing, ...imported].slice(0, 30) });
+      notify('success', `已导入 ${imported.length} 个模板。`);
+    } catch (error) {
+      setTemplateError(friendlyError(error, '导入模板失败'));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
   const saveCameraName = async () => {
     const next = nameInput.trim();
     if (!next) {
@@ -313,6 +557,57 @@ export function LivePage({
       notify('error', `保存摄像头名称失败：${friendlyError(error)}`);
     } finally {
       setSavingName(false);
+    }
+  };
+
+  const handleSwitchCamera = async (id: string) => {
+    if (id === camera.id || cameraBusy) return;
+    setCameraBusy(id);
+    setCameraError('');
+    try {
+      await onSwitchCamera(id);
+      setCameraManagerOpen(false);
+    } catch (error) {
+      notify('error', `切换工位失败：${friendlyError(error)}`);
+      setCameraError(friendlyError(error));
+    } finally {
+      setCameraBusy(null);
+    }
+  };
+
+  const handleAddCamera = async () => {
+    const name = newCameraName.trim();
+    if (!name) {
+      setCameraError('填写工位名称');
+      return;
+    }
+    if (cameraBusy) return;
+    setCameraBusy('add');
+    setCameraError('');
+    try {
+      await onAddCamera(name);
+      setNewCameraName('');
+    } catch (error) {
+      setCameraError(friendlyError(error));
+    } finally {
+      setCameraBusy(null);
+    }
+  };
+
+  const handleDeleteCamera = async () => {
+    if (!pendingDeleteCamera || cameraBusy) return;
+    const target = pendingDeleteCamera;
+    setCameraBusy('delete');
+    setCameraError('');
+    try {
+      await onDeleteCamera(target.id);
+      setPendingDeleteCamera(null);
+      if (cameraManagerOpen && config.cameras.length <= 1) setCameraManagerOpen(false);
+    } catch (error) {
+      notify('error', `删除工位失败：${friendlyError(error)}`);
+      setCameraError(friendlyError(error));
+    } finally {
+      setCameraBusy(null);
     }
   };
 
@@ -413,6 +708,38 @@ export function LivePage({
               更多
             </summary>
             <div className="live-more-panel">
+              <section className="more-section">
+                <h2>工位</h2>
+                <div className="camera-switch-row">
+                  <select
+                    className="input"
+                    value={camera.id}
+                    onChange={(event) => void handleSwitchCamera(event.target.value)}
+                    aria-label="切换工位"
+                    disabled={cameraBusy !== null || editing || monitor.starting}
+                  >
+                    {config.cameras.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={() => {
+                      setCameraError('');
+                      setNewCameraName('');
+                      setCameraManagerOpen(true);
+                    }}
+                    title="管理工位"
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    管理
+                  </button>
+                </div>
+              </section>
+
               <section className="more-section">
                 <h2>摄像头名称</h2>
                 <div className="camera-name-row">
@@ -642,8 +969,15 @@ export function LivePage({
         </div>
       ) : null}
 
-      {(monitor.sourceError || monitor.detectError) && (
+      {(monitor.sourceError || monitor.detectError || (monitor.frameHealth && monitor.frameHealth.state !== 'ok')) && (
         <div className="live-notices">
+          {monitor.frameHealth && monitor.frameHealth.state !== 'ok' ? (
+            <InlineNotice tone="warning">
+              <strong>画面异常：</strong>
+              {FRAME_HEALTH_LABEL[monitor.frameHealth.state]}
+              {monitor.frameHealth.since ? ` · ${formatClock(monitor.frameHealth.since)} 起` : ''}
+            </InlineNotice>
+          ) : null}
           {monitor.sourceError ? (
             <InlineNotice
               tone="error"
@@ -698,8 +1032,12 @@ export function LivePage({
           ) : null}
 
           <div
-            className={`stage-frame ${editing ? 'is-editing' : ''}`}
+            className={`stage-frame ${editing ? 'is-editing' : ''} ${drawMode === 'rect' && editing ? 'is-drawing-rect' : ''}`.trim()}
             onClick={editing ? handleStageClick : undefined}
+            onPointerDown={editing ? handleStagePointerDown : undefined}
+            onPointerMove={editing ? handleStagePointerMove : undefined}
+            onPointerUp={editing ? handleStagePointerUp : undefined}
+            onPointerCancel={editing ? () => setDragRect(null) : undefined}
             data-testid="stage-frame"
           >
             <video
@@ -742,6 +1080,20 @@ export function LivePage({
                 editing={editing}
                 draftPoints={draftPoints}
                 editKind={editKind}
+                onMoveDraftPoint={editing ? handleMoveDraftPoint : undefined}
+              />
+            ) : null}
+
+            {editing && dragRect ? (
+              <div
+                className={`rect-preview rect-preview-${editKind}`}
+                style={{
+                  left: `${Math.min(dragRect.start.x, dragRect.current.x) * 100}%`,
+                  top: `${Math.min(dragRect.start.y, dragRect.current.y) * 100}%`,
+                  width: `${Math.abs(dragRect.current.x - dragRect.start.x) * 100}%`,
+                  height: `${Math.abs(dragRect.current.y - dragRect.start.y) * 100}%`,
+                }}
+                aria-hidden="true"
               />
             ) : null}
 
@@ -822,9 +1174,54 @@ export function LivePage({
               <span className="zone-edit-paused">检测已暂停</span>
             </div>
             <div className="zone-edit-row zone-edit-row-actions">
+              <div className="segmented" role="group" aria-label="绘制方式">
+                <button
+                  type="button"
+                  className={drawMode === 'polygon' ? 'is-active' : ''}
+                  aria-pressed={drawMode === 'polygon'}
+                  onClick={() => {
+                    setDrawMode('polygon');
+                    setDragRect(null);
+                  }}
+                >
+                  <Crosshair size={13} aria-hidden="true" />
+                  多边形
+                </button>
+                <button
+                  type="button"
+                  className={drawMode === 'rect' ? 'is-active' : ''}
+                  aria-pressed={drawMode === 'rect'}
+                  onClick={() => {
+                    setDrawMode('rect');
+                    setDragRect(null);
+                  }}
+                >
+                  <Square size={13} aria-hidden="true" />
+                  矩形
+                </button>
+              </div>
+              <button
+                type="button"
+                className={`btn btn-sm ${snapEnabled ? 'btn-primary' : 'btn-ghost'} zone-snap-toggle`}
+                aria-pressed={snapEnabled}
+                onClick={() => setSnapEnabled((prev) => !prev)}
+                title="网格吸附"
+              >
+                <Magnet size={14} aria-hidden="true" />
+                吸附 {snapEnabled ? '开' : '关'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={openTemplates}
+                title="区域模板"
+              >
+                <Layers size={14} aria-hidden="true" />
+                模板
+              </button>
               <span className="zone-edit-hint">
                 <MousePointer2 size={13} aria-hidden="true" />
-                点击画面添加顶点
+                {drawMode === 'polygon' ? '点击画面添加顶点' : '在画面拖动框选'}
               </span>
               <div className="zone-edit-actions">
                 <button
@@ -895,6 +1292,214 @@ export function LivePage({
           </div>
         )}
       </section>
+
+      <Modal
+        open={templateOpen}
+        title="区域模板"
+        onClose={() => {
+          if (!templateBusy) setTemplateOpen(false);
+        }}
+        busy={templateBusy}
+        width={540}
+        testId="zone-template-manager"
+        footer={
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setTemplateOpen(false)}
+            disabled={templateBusy}
+          >
+            关闭
+          </button>
+        }
+      >
+        <div className="zone-template-manager">
+          <div className="zone-template-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => void saveCurrentTemplate()}
+              disabled={draftPoints.length < 3 || templateBusy}
+            >
+              <Save size={14} aria-hidden="true" />
+              保存当前为模板
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => void exportTemplates()}
+              disabled={!(config.zoneTemplates ?? []).length || templateBusy}
+            >
+              <Download size={14} aria-hidden="true" />
+              导出
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => void importTemplates()}
+              disabled={templateBusy}
+            >
+              <Upload size={14} aria-hidden="true" />
+              导入
+            </button>
+          </div>
+          {(config.zoneTemplates ?? []).length === 0 ? (
+            <div className="zone-template-empty">暂无模板</div>
+          ) : (
+            <ul className="zone-template-list">
+              {(config.zoneTemplates ?? []).map((template) => (
+                <li key={template.id} className="zone-template-row">
+                  <span className={`zone-template-icon zone-kind-${template.kind}`} aria-hidden="true">
+                    {template.kind === 'undercar' ? <Wrench size={15} /> : <MapPin size={15} />}
+                  </span>
+                  <span className="zone-template-copy">
+                    <strong>{template.name}</strong>
+                    <span>
+                      {ZONE_KIND_LABEL[template.kind]} · {template.points.length} 个顶点
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-xs btn-outline"
+                    onClick={() => applyTemplate(template)}
+                    disabled={templateBusy}
+                  >
+                    应用
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => void deleteTemplate(template.id)}
+                    disabled={templateBusy}
+                    aria-label={`删除模板 ${template.name}`}
+                    title="删除模板"
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {templateError ? (
+            <p className="ds-form-error" role="alert">
+              {templateError}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        open={cameraManagerOpen}
+        title="工位管理"
+        onClose={() => {
+          if (!cameraBusy) setCameraManagerOpen(false);
+        }}
+        busy={cameraBusy !== null}
+        width={500}
+        testId="camera-manager"
+        footer={
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setCameraManagerOpen(false)}
+            disabled={cameraBusy !== null}
+          >
+            关闭
+          </button>
+        }
+      >
+        <div className="camera-manager">
+          <ul className="camera-manage-list">
+            {config.cameras.map((item) => {
+              const active = item.id === camera.id;
+              const busy = cameraBusy === item.id;
+              return (
+                <li key={item.id} className={`camera-manage-row ${active ? 'is-active' : ''}`}>
+                  <span className="camera-manage-main">
+                    <strong>{item.name}</strong>
+                    <span>{active ? '当前' : `${item.zones.length} 个区域`}</span>
+                  </span>
+                  {!active ? (
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-outline"
+                      onClick={() => void handleSwitchCamera(item.id)}
+                      disabled={cameraBusy !== null}
+                    >
+                      {busy ? <Spinner size={13} /> : null}
+                      切换
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setPendingDeleteCamera(item)}
+                    disabled={cameraBusy !== null || config.cameras.length <= 1}
+                    aria-label={`删除工位 ${item.name}`}
+                    title={config.cameras.length <= 1 ? '至少保留一个工位' : '删除工位'}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="camera-add-row">
+            <input
+              className="input"
+              type="text"
+              maxLength={40}
+              value={newCameraName}
+              onChange={(event) => {
+                setNewCameraName(event.target.value);
+                setCameraError('');
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void handleAddCamera();
+                }
+              }}
+              placeholder="工位名称"
+              aria-label="新工位名称"
+              disabled={config.cameras.length >= 4 || cameraBusy !== null}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => void handleAddCamera()}
+              disabled={!newCameraName.trim() || config.cameras.length >= 4 || cameraBusy !== null}
+            >
+              {cameraBusy === 'add' ? <Spinner size={13} /> : <Plus size={14} aria-hidden="true" />}
+              添加工位
+            </button>
+          </div>
+          {config.cameras.length >= 4 ? <p className="ds-form-hint">最多 4 个工位</p> : null}
+          {cameraError ? (
+            <p className="ds-form-error" role="alert">
+              {cameraError}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={pendingDeleteCamera !== null}
+        title="删除工位"
+        description={
+          pendingDeleteCamera ? (
+            <>
+              删除工位「<strong>{pendingDeleteCamera.name}</strong>」及其规则与区域？
+            </>
+          ) : null
+        }
+        confirmLabel="删除工位"
+        busy={cameraBusy === 'delete'}
+        onConfirm={() => void handleDeleteCamera()}
+        onCancel={() => {
+          if (cameraBusy !== 'delete') setPendingDeleteCamera(null);
+        }}
+      />
 
       <input
         ref={fileInputRef}

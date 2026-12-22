@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Clock3 } from 'lucide-react';
+import { Clock3, LockKeyhole, LockKeyholeOpen, Volume2, VolumeX } from 'lucide-react';
+import type { SecurityState } from '../../shared/types';
 import type { PageKey } from '../appTypes';
 import { PAGE_KEYS, PAGE_META } from '../appTypes';
 import { formatClock } from '../lib/format';
@@ -11,6 +12,10 @@ export interface TopbarProps {
   isDemo: boolean;
   running: boolean;
   starting: boolean;
+  security: SecurityState;
+  muted: boolean;
+  onToggleMute: () => void;
+  onToggleLock: () => void;
 }
 
 export function Topbar({
@@ -20,6 +25,10 @@ export function Topbar({
   isDemo,
   running,
   starting,
+  security,
+  muted,
+  onToggleMute,
+  onToggleLock,
 }: TopbarProps) {
   const [now, setNow] = useState(() => Date.now());
 
@@ -85,11 +94,38 @@ export function Topbar({
               {pendingCount > 99 ? '99+' : pendingCount} 待处理
             </button>
           ) : null}
+          {security.pinSet ? (
+            <button
+              type="button"
+              className={`topbar-lock ${security.unlocked ? '' : 'is-locked'}`.trim()}
+              onClick={onToggleLock}
+              aria-label={security.unlocked ? '锁定管理' : '解锁管理'}
+              title={security.unlocked ? '锁定管理' : '解锁管理'}
+              aria-pressed={!security.unlocked}
+            >
+              {security.unlocked ? (
+                <LockKeyholeOpen size={14} aria-hidden="true" />
+              ) : (
+                <LockKeyhole size={14} aria-hidden="true" />
+              )}
+              <span className="topbar-lock-label">{security.unlocked ? '已解锁' : '已锁定'}</span>
+            </button>
+          ) : null}
           {isDemo ? (
             <span className="mode-tag" title="当前为演示模式：合成画面与模拟检测">
               演示
             </span>
           ) : null}
+          <button
+            type="button"
+            className={`topbar-mute ${muted ? 'is-muted' : ''}`.trim()}
+            onClick={onToggleMute}
+            aria-label={muted ? '取消静音' : '静音'}
+            title={muted ? '取消静音' : '静音'}
+            aria-pressed={muted}
+          >
+            {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
+          </button>
           <time className="topbar-clock" title="本机时间">
             <Clock3 size={13} aria-hidden="true" />
             {formatClock(now)}

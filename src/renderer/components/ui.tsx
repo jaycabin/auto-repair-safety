@@ -1,13 +1,17 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
+  Cigarette,
   CircleAlert,
   CircleCheck,
   CircleX,
+  Footprints,
   HardHat,
   Info,
   LoaderCircle,
   MapPin,
+  Moon,
+  Mountain,
   PersonStanding,
   Shirt,
   Smartphone,
@@ -32,6 +36,10 @@ export const RULE_ICON: Record<RuleKey, LucideIcon> = {
   fall: PersonStanding,
   phone: Smartphone,
   zone: MapPin,
+  running: Footprints,
+  sleeping: Moon,
+  climbing: Mountain,
+  smoking: Cigarette,
 };
 
 const SEVERITY_TONE: Record<Severity, string> = {

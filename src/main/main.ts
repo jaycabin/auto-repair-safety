@@ -1,24 +1,58 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
-import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  session,
+  shell,
+  Tray,
+} from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { userInfo } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import type {
+  AddSampleResult,
   AppConfig,
   AppInfo,
+  AuditRecord,
+  BackupExportResult,
+  BackupImportResult,
+  ClearSamplesResult,
   DetectRequest,
   DetectResult,
   EventRecord,
+  EventReviewBatchResult,
+  EventReviewChange,
   ExportResult,
+  JsonOpenResult,
+  NotificationTestResult,
+  RetentionRunResult,
   ReviewStatus,
   RtspFrame,
   RtspStartResult,
   RtspStatus,
+  SecurityResult,
+  SecurityState,
+  StorageInfo,
+  WebhookChannel,
 } from '../shared/types';
 import { APP_NAME, APP_VERSION, normalizeConfig } from '../shared/defaults';
 import { AppStore } from './store';
 import { SafetyAnalyzer } from './analyzer';
 import { VisionClient } from './visionClient';
 import { RtspStream } from './rtsp';
+import { FrameHealthMonitor } from './frameHealth';
+import { AuditLog } from './audit';
+import { SecurityService, type SessionId } from './security';
+import { StorageService } from './storage';
+import { ClipRecorder } from './clipRecorder';
+import { NotificationService } from './notifications';
+import type { NotificationDispatchResult } from './notifications';
 
 app.setName('AutoRepairGuard');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -28,6 +62,17 @@ let store: AppStore;
 let analyzer: SafetyAnalyzer;
 let visionClient: VisionClient;
 let rtspStream: RtspStream;
+let frameHealth: FrameHealthMonitor;
+let auditLog: AuditLog;
+let securityService: SecurityService;
+let storageService: StorageService;
+let clipRecorder: ClipRecorder | null = null;
+let notificationService: NotificationService;
+let tray: Tray | null = null;
+let isQuitting = false;
+let autoRetentionTimer: ReturnType<typeof setInterval> | null = null;
+let muteShortcutRegistered = false;
+let fullscreenApplied = false;
 let modelsDir: string;
 let detectQueue: Promise<unknown> = Promise.resolve();
 let visionEpoch = 0;
@@ -82,6 +127,156 @@ function enqueueDetect<T>(task: () => Promise<T>): Promise<T> {
 function resetAnalysisSession(): void {
   visionEpoch += 1;
   analyzer?.reset();
+  frameHealth?.reset();
+  clipRecorder?.reset();
+}
+
+/* ---------------- 权限 / 审计 / 对话框辅助 ---------------- */
+
+function defaultActor(): string {
+  try {
+    return userInfo().username || '操作员';
+  } catch {
+    return '操作员';
+  }
+}
+
+function sessionOf(event: IpcMainInvokeEvent): SessionId {
+  return event.sender.id;
+}
+
+function actorOfEvent(event: IpcMainInvokeEvent): string {
+  return securityService?.actorOf(sessionOf(event)) || defaultActor();
+}
+
+function requireUnlockedFor(event: IpcMainInvokeEvent): void {
+  const result = securityService.requireUnlocked(sessionOf(event));
+  if (!result.ok) throw new Error(result.error || '管理已锁定，请先解锁');
+}
+
+function parentWindow(event?: IpcMainInvokeEvent): BrowserWindow | null {
+  if (event) {
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    if (senderWindow && !senderWindow.isDestroyed()) return senderWindow;
+  }
+  return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+}
+
+function timestampSlug(date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
+}
+
+function cleanFileName(name: unknown, fallback: string): string {
+  const raw = typeof name === 'string' && name.trim() ? name.trim() : fallback;
+  const safe = raw.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+  return safe || fallback;
+}
+
+async function pickSaveJson(event: IpcMainInvokeEvent, title: string, defaultName: string): Promise<string | null> {
+  const parent = parentWindow(event);
+  const options = {
+    title,
+    defaultPath: cleanFileName(defaultName, 'autorepairguard.json'),
+    filters: [{ name: 'JSON 文件', extensions: ['json'] }],
+  };
+  const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return null;
+  return result.filePath;
+}
+
+async function pickOpenJson(event: IpcMainInvokeEvent, title: string): Promise<string | null> {
+  const parent = parentWindow(event);
+  const options = {
+    title,
+    properties: ['openFile' as const],
+    filters: [{ name: 'JSON 文件', extensions: ['json'] }],
+  };
+  const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+  if (result.canceled || !result.filePaths[0]) return null;
+  return result.filePaths[0];
+}
+
+function broadcastEventsChanged(): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      try {
+        win.webContents.send('events:changed');
+      } catch {
+        /* 窗口正在销毁 */
+      }
+    }
+  }
+}
+
+const REVIEW_STATUS_TEXT: Record<ReviewStatus, string> = {
+  open: '待处理',
+  confirmed: '已确认',
+  false_positive: '误报',
+};
+
+function changedConfigSections(previous: AppConfig, next: AppConfig): string[] {
+  const sections: string[] = [];
+  if (JSON.stringify(previous.general) !== JSON.stringify(next.general)) sections.push('通用设置');
+  if (JSON.stringify(previous.cameras) !== JSON.stringify(next.cameras)) sections.push('规则与区域');
+  if (previous.activeCameraId !== next.activeCameraId) sections.push('当前工位');
+  if (JSON.stringify(previous.activeSource ?? null) !== JSON.stringify(next.activeSource ?? null)) {
+    sections.push('视频源');
+  }
+  if (JSON.stringify(previous.duty) !== JSON.stringify(next.duty)) sections.push('值班设置');
+  if (JSON.stringify(previous.retention) !== JSON.stringify(next.retention)) sections.push('留存设置');
+  if (JSON.stringify(previous.notifications) !== JSON.stringify(next.notifications)) sections.push('通知设置');
+  return sections;
+}
+
+/* ---------------- 留存自动清理 ---------------- */
+
+function runAutoRetention(): RetentionRunResult | null {
+  if (!storageService) return null;
+  try {
+    const result = storageService.runAutoRetention();
+    const touched = result.removedEvents + result.removedSnapshots + result.removedClips;
+    if (touched > 0) {
+      auditLog?.append(defaultActor(), 'retention_run', `自动清理 ${result.removedEvents} 条事件，释放 ${result.freedBytes} 字节`);
+      broadcastEventsChanged();
+    }
+    return result;
+  } catch (error) {
+    console.error('[main] 自动留存清理失败:', error);
+    return null;
+  }
+}
+
+/* ---------------- 出站通知（#13） ---------------- */
+
+async function dispatchNotifications(events: EventRecord[]): Promise<void> {
+  if (!notificationService || events.length === 0) return;
+  try {
+    const settings = store.loadConfig().notifications;
+    if (!settings.enabled) return;
+    for (const event of events) {
+      const result: NotificationDispatchResult = await notificationService.notifyEvent(event, settings);
+      if (!result.attempted || result.results.length === 0) continue;
+      const sentNames = result.results.filter((item) => item.ok).map((item) => item.channelName);
+      const failedNames = result.results.filter((item) => !item.ok).map((item) => item.channelName);
+      if (sentNames.length > 0) {
+        auditLog.append(
+          defaultActor(),
+          'notification_sent',
+          `${event.title} · 已送达：${sentNames.join('、')}`,
+        );
+      }
+      if (failedNames.length > 0) {
+        auditLog.append(
+          defaultActor(),
+          'notification_failed',
+          `${event.title} · 失败：${failedNames.join('、')}`,
+        );
+      }
+    }
+  } catch (error) {
+    console.error('[main] 发送通知失败:', error);
+  }
 }
 
 function sameSource(a: AppConfig['activeSource'], b: AppConfig['activeSource']): boolean {
@@ -116,6 +311,114 @@ function errorDetectResult(req: Partial<DetectRequest>, error: unknown): DetectR
   };
 }
 
+/* ---------------- 值班窗口 / 托盘 / 快捷键 ---------------- */
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    if (app.isReady()) createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function setupTray(enabled: boolean): void {
+  if (!enabled) {
+    if (tray) {
+      try {
+        tray.destroy();
+      } catch {
+        /* 忽略托盘销毁失败 */
+      }
+      tray = null;
+    }
+    return;
+  }
+  if (tray) return;
+  try {
+    const iconPath = app.isPackaged
+      ? join(process.resourcesPath, 'tray-icon.png')
+      : join(app.getAppPath(), 'build', 'icon.png');
+    if (!existsSync(iconPath)) return;
+    const image = nativeImage.createFromPath(iconPath);
+    if (image.isEmpty()) return;
+    tray = new Tray(image.resize({ width: 16, height: 16 }));
+    tray.setToolTip(APP_NAME);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: '显示主窗口', click: () => showMainWindow() },
+        { type: 'separator' },
+        {
+          label: '退出',
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          },
+        },
+      ]),
+    );
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+  } catch (error) {
+    console.error('[main] 创建托盘失败:', error);
+    tray = null;
+  }
+}
+
+function applyMuteShortcut(enabled: boolean): void {
+  const accelerator = 'CommandOrControl+Shift+M';
+  try {
+    if (enabled) {
+      if (muteShortcutRegistered) return;
+      muteShortcutRegistered = globalShortcut.register(accelerator, () => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) {
+            try {
+              win.webContents.send('app:mute-toggle');
+            } catch {
+              /* 窗口正在销毁 */
+            }
+          }
+        }
+      });
+      if (!muteShortcutRegistered) console.warn('[main] 全局静音快捷键注册失败，可能被其他程序占用');
+    } else if (muteShortcutRegistered) {
+      globalShortcut.unregister(accelerator);
+      muteShortcutRegistered = false;
+    }
+  } catch (error) {
+    console.error('[main] 应用全局快捷键失败:', error);
+  }
+}
+
+function applyDutySettings(config: AppConfig): void {
+  try {
+    if (app.isPackaged) {
+      app.setLoginItemSettings({
+        openAtLogin: config.duty.autoLaunch === true,
+        path: process.execPath,
+        args: [],
+      });
+    }
+  } catch (error) {
+    console.error('[main] 设置开机自启失败:', error);
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setAlwaysOnTop(config.duty.alwaysOnTop === true);
+    if (config.duty.startFullscreen) {
+      if (!fullscreenApplied) {
+        fullscreenApplied = true;
+        mainWindow.setFullScreen(true);
+      }
+    } else {
+      fullscreenApplied = false;
+    }
+  }
+  setupTray(config.duty.minimizeToTray === true);
+  applyMuteShortcut(config.duty.muteShortcut !== false);
+}
+
 function setupIpc(): void {
   ipcMain.handle('app:info', async (): Promise<AppInfo> => {
     return {
@@ -134,12 +437,21 @@ function setupIpc(): void {
 
   ipcMain.handle('config:get', async (): Promise<AppConfig> => store.loadConfig());
 
-  ipcMain.handle('config:save', async (_event, input: AppConfig): Promise<AppConfig> => {
+  ipcMain.handle('config:save', async (event, input: AppConfig): Promise<AppConfig> => {
+    requireUnlockedFor(event);
     const previous = store.loadConfig();
     const saved = store.saveConfig(input);
     if (previous.activeCameraId !== saved.activeCameraId || !sameSource(previous.activeSource, saved.activeSource)) {
       resetAnalysisSession();
     }
+    const sections = changedConfigSections(previous, saved);
+    auditLog.append(
+      actorOfEvent(event),
+      'config_saved',
+      sections.length ? sections.join('、') : '保存配置',
+    );
+    applyDutySettings(saved);
+    if (saved.retention.enabled) runAutoRetention();
     return saved;
   });
 
@@ -158,7 +470,7 @@ function setupIpc(): void {
           config.cameras.find((c) => c.id === config.activeCameraId) ??
           config.cameras[0];
         if (!camera) return errorDetectResult(request, '未配置摄像头');
-        const raw = await visionClient.detect(jpeg);
+        const raw = await visionClient.detect(jpeg, config.general.modelProfile);
         if (epoch !== visionEpoch) {
           // 画面源/会话已切换，丢弃旧会话的在途结果，避免旧帧重建轨迹或写入事件。
           return {
@@ -175,6 +487,13 @@ function setupIpc(): void {
         // 规则计时使用主进程单调递增的接收时间，不信任渲染进程时钟（NTP/手动调整可能回拨）。
         const now = Math.max(Date.now(), lastAnalysisNow + 1);
         lastAnalysisNow = now;
+        clipRecorder?.pushFrame(camera.id, jpeg, now);
+        const health = frameHealth.check({
+          cameraId: camera.id,
+          jpeg,
+          source: request.source,
+          now,
+        });
         const analysis = analyzer.analyze({
           raw,
           now,
@@ -184,16 +503,28 @@ function setupIpc(): void {
             zones: camera.zones,
             rules: camera.rules,
             sensitivity: config.general.sensitivity,
+            modelProfile: config.general.modelProfile,
           },
         });
         const savedEvents: EventRecord[] = [];
+        const persistedEvents: EventRecord[] = [];
         for (const event of analysis.events) {
           try {
-            savedEvents.push(store.addEvent(event, jpeg));
+            const saved = store.addEvent(event, jpeg);
+            savedEvents.push(saved);
+            persistedEvents.push(saved);
           } catch (error) {
             console.error('[main] 保存事件失败:', error);
             savedEvents.push(event);
           }
+        }
+        if (persistedEvents.length > 0) {
+          try {
+            clipRecorder?.onEvents(camera.id, persistedEvents);
+          } catch (error) {
+            console.error('[main] 登记短视频片段失败:', error);
+          }
+          void dispatchNotifications(persistedEvents);
         }
         const result: DetectResult = {
           ok: true,
@@ -207,6 +538,7 @@ function setupIpc(): void {
             inferenceMs: raw.timings.totalMs,
             totalMs: performance.now() - start,
           },
+          frameHealth: health,
         };
         return result;
       } catch (error) {
@@ -220,14 +552,50 @@ function setupIpc(): void {
 
   ipcMain.handle(
     'events:update',
-    async (_event, id: string, status: ReviewStatus, note?: string): Promise<EventRecord | null> => {
+    async (event, id: string, status: ReviewStatus, note?: string): Promise<EventRecord | null> => {
+      requireUnlockedFor(event);
       if (typeof id !== 'string' || !['open', 'confirmed', 'false_positive'].includes(status)) return null;
-      return store.updateReview(id, status, typeof note === 'string' ? note : undefined);
+      const actor = actorOfEvent(event);
+      const updated = store.updateReview(id, status, typeof note === 'string' ? note : undefined, actor);
+      if (updated) auditLog.append(actor, 'event_reviewed', `${updated.title} → ${REVIEW_STATUS_TEXT[status]}`);
+      return updated;
     },
   );
 
-  ipcMain.handle('events:clear', async (): Promise<void> => {
+  ipcMain.handle(
+    'events:update-batch',
+    async (event, changes: EventReviewChange[]): Promise<EventReviewBatchResult> => {
+      requireUnlockedFor(event);
+      const valid = (Array.isArray(changes) ? changes : []).filter(
+        (change): change is EventReviewChange =>
+          !!change &&
+          typeof change.id === 'string' &&
+          ['open', 'confirmed', 'false_positive'].includes(change.status),
+      );
+      const actor = actorOfEvent(event);
+      const result = store.updateReviews(valid, actor);
+      if (result.updated.length > 0) {
+        const statuses = Array.from(
+          new Set(result.updated.map((item) => REVIEW_STATUS_TEXT[item.reviewStatus] ?? item.reviewStatus)),
+        );
+        auditLog.append(actor, 'events_reviewed_batch', `${result.updated.length} 条 → ${statuses.join('/')}`);
+      }
+      return result;
+    },
+  );
+
+  ipcMain.handle('events:clip', async (_event, id: string): Promise<string | null> => {
+    if (typeof id !== 'string') return null;
+    const data = store.getEventClip(id);
+    return typeof data === 'string' && data ? data : null;
+  });
+
+  ipcMain.handle('events:clear', async (event): Promise<void> => {
+    requireUnlockedFor(event);
     store.clearEvents();
+    clipRecorder?.reset();
+    auditLog.append(actorOfEvent(event), 'events_cleared', '清空事件');
+    broadcastEventsChanged();
   });
 
   ipcMain.handle('csv:save', async (event, csv: string, defaultName: string): Promise<ExportResult> => {
@@ -252,6 +620,187 @@ function setupIpc(): void {
     } catch (error) {
       return { saved: false, error: error instanceof Error ? error.message : String(error) };
     }
+  });
+
+  ipcMain.handle('json:save', async (event, json: unknown, defaultName: unknown): Promise<ExportResult> => {
+    try {
+      if (typeof json !== 'string') return { saved: false, error: '导出内容无效' };
+      const fallback = 'autorepairguard.json';
+      const safe = cleanFileName(defaultName, fallback);
+      const filePath = await pickSaveJson(event, '导出 JSON', safe.endsWith('.json') ? safe : `${safe}.json`);
+      if (!filePath) return { saved: false, canceled: true };
+      writeFileSync(filePath, json, 'utf8');
+      return { saved: true, path: filePath };
+    } catch (error) {
+      return { saved: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('json:open', async (event): Promise<JsonOpenResult> => {
+    try {
+      const filePath = await pickOpenJson(event, '选择 JSON 文件');
+      if (!filePath) return { opened: false, canceled: true };
+      const data = readFileSync(filePath, 'utf8');
+      return { opened: true, data, path: filePath };
+    } catch (error) {
+      return { opened: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  /* ---------------- 留存与备份 ---------------- */
+
+  ipcMain.handle('storage:info', async (): Promise<StorageInfo> => storageService.getStorageInfo());
+
+  ipcMain.handle('storage:retention-run', async (event): Promise<RetentionRunResult> => {
+    requireUnlockedFor(event);
+    const result = storageService.runRetention();
+    auditLog.append(
+      actorOfEvent(event),
+      'retention_run',
+      `清理 ${result.removedEvents} 条事件，释放 ${result.freedBytes} 字节`,
+    );
+    if (result.removedEvents + result.removedSnapshots + result.removedClips > 0) broadcastEventsChanged();
+    return result;
+  });
+
+  ipcMain.handle('storage:backup-export', async (event): Promise<BackupExportResult> => {
+    requireUnlockedFor(event);
+    try {
+      const filePath = await pickSaveJson(event, '导出备份', `安修卫士-备份-${timestampSlug()}.json`);
+      if (!filePath) return { saved: false, canceled: true };
+      const result = storageService.exportBackup(filePath, { includeSamples: false });
+      if (result.saved) {
+        auditLog.append(
+          actorOfEvent(event),
+          'backup_exported',
+          `事件 ${result.events ?? 0} 条 · ${result.bytes ?? 0} 字节`,
+        );
+      }
+      return result;
+    } catch (error) {
+      return { saved: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('storage:backup-import', async (event): Promise<BackupImportResult> => {
+    requireUnlockedFor(event);
+    try {
+      const filePath = await pickOpenJson(event, '选择备份文件');
+      if (!filePath) return { imported: false, canceled: true };
+      const result = storageService.importBackupFromFile(filePath);
+      if (result.imported) {
+        auditLog.append(
+          actorOfEvent(event),
+          'backup_imported',
+          `事件 ${result.eventsCount ?? 0} 条`,
+        );
+        resetAnalysisSession();
+        applyDutySettings(store.loadConfig());
+        broadcastEventsChanged();
+      }
+      return result;
+    } catch (error) {
+      return { imported: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  /* ---------------- 误报样本库 ---------------- */
+
+  ipcMain.handle('samples:summary', async () => storageService.getSampleSummary());
+
+  ipcMain.handle('samples:add', async (event, eventId: unknown, note?: unknown): Promise<AddSampleResult> => {
+    requireUnlockedFor(event);
+    if (typeof eventId !== 'string' || !eventId) {
+      return { saved: false, error: '事件不存在' };
+    }
+    const actor = actorOfEvent(event);
+    const result = storageService.addSample(eventId, typeof note === 'string' ? note : undefined, actor);
+    if (result.saved) {
+      auditLog.append(actor, 'sample_added', `事件 ${eventId}`);
+      broadcastEventsChanged();
+    }
+    return result;
+  });
+
+  ipcMain.handle('samples:export', async (event): Promise<ExportResult> => {
+    requireUnlockedFor(event);
+    try {
+      const filePath = await pickSaveJson(event, '导出误报样本', `安修卫士-误报样本-${timestampSlug()}.json`);
+      if (!filePath) return { saved: false, canceled: true };
+      const result = storageService.exportSamples(filePath);
+      if (result.saved) auditLog.append(actorOfEvent(event), 'samples_exported', '导出误报样本包');
+      return result;
+    } catch (error) {
+      return { saved: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  ipcMain.handle('samples:clear', async (event): Promise<ClearSamplesResult> => {
+    requireUnlockedFor(event);
+    const result = storageService.clearSamples();
+    auditLog.append(actorOfEvent(event), 'samples_cleared', `清除 ${result.removed} 条`);
+    if (result.removed > 0) broadcastEventsChanged();
+    return result;
+  });
+
+  /* ---------------- 管理锁定与审计 ---------------- */
+
+  ipcMain.handle('security:state', async (event): Promise<SecurityState> => {
+    const sid = sessionOf(event);
+    let state = securityService.getState(sid);
+    if (!state.pinSet && !state.actor) {
+      securityService.unlock(sid, '', defaultActor());
+      state = securityService.getState(sid);
+    }
+    return state;
+  });
+
+  ipcMain.handle(
+    'security:set-pin',
+    async (event, pin: unknown, currentPin?: unknown, actor?: unknown): Promise<SecurityResult> =>
+      securityService.setPin(
+        sessionOf(event),
+        typeof pin === 'string' ? pin : '',
+        typeof currentPin === 'string' ? currentPin : undefined,
+        typeof actor === 'string' ? actor : undefined,
+      ),
+  );
+
+  ipcMain.handle('security:clear-pin', async (event, pin: unknown): Promise<SecurityResult> =>
+    securityService.clearPin(sessionOf(event), typeof pin === 'string' ? pin : ''),
+  );
+
+  ipcMain.handle(
+    'security:unlock',
+    async (event, pin: unknown, actor?: unknown): Promise<SecurityResult> =>
+      securityService.unlock(
+        sessionOf(event),
+        typeof pin === 'string' ? pin : '',
+        typeof actor === 'string' ? actor : undefined,
+      ),
+  );
+
+  ipcMain.handle('security:lock', async (event): Promise<SecurityState> => securityService.lock(sessionOf(event)));
+
+  ipcMain.handle('audit:list', async (_event, limit?: unknown): Promise<AuditRecord[]> =>
+    auditLog.list(typeof limit === 'number' ? limit : 100),
+  );
+
+  /* ---------------- 通知 ---------------- */
+
+  ipcMain.handle('notifications:test', async (event, channel: WebhookChannel): Promise<NotificationTestResult> => {
+    requireUnlockedFor(event);
+    if (!channel || typeof channel !== 'object') {
+      return { ok: false, error: '通知渠道配置无效' };
+    }
+    const result = await notificationService.testChannel(channel);
+    const label = typeof channel.name === 'string' && channel.name ? channel.name : '通知渠道';
+    auditLog.append(
+      actorOfEvent(event),
+      result.ok ? 'notification_test' : 'notification_test_failed',
+      `${label}${result.ok ? ' 测试成功' : ` 测试失败：${result.error || '未知错误'}`}`,
+    );
+    return result;
   });
 
   ipcMain.handle('app:open-data-dir', async (): Promise<void> => {
@@ -310,6 +859,19 @@ function createWindow(): void {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('close', (event) => {
+    if (isQuitting) return;
+    let minimizeToTray = false;
+    try {
+      minimizeToTray = store.loadConfig().duty.minimizeToTray === true;
+    } catch {
+      /* 配置读取失败时正常关闭 */
+    }
+    if (minimizeToTray && tray) {
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
   mainWindow.on('closed', () => {
     rtspStream?.stop();
     mainWindow = null;
@@ -343,6 +905,32 @@ if (!gotSingleInstanceLock) {
     Menu.setApplicationMenu(null);
     modelsDir = resolveModelsDir();
     store = new AppStore(resolveDataDir());
+    auditLog = new AuditLog(store.dataDir);
+    securityService = new SecurityService(store.dataDir, {
+      auditLog,
+      defaultActor: defaultActor(),
+    });
+    storageService = new StorageService(store, { auditLog });
+    notificationService = new NotificationService();
+    frameHealth = new FrameHealthMonitor();
+    clipRecorder = new ClipRecorder({
+      clipsDir: store.clipsDir,
+      preMs: 3000,
+      postMs: 3000,
+      maxConcurrent: 2,
+      onClipReady: (info) => {
+        try {
+          const webm = readFileSync(info.path);
+          const updated = store.setEventClip(info.eventId, webm, info.durationMs);
+          if (updated) broadcastEventsChanged();
+        } catch (error) {
+          console.error('[main] 写回短视频片段失败:', error);
+        }
+      },
+      onError: (info) => {
+        console.warn('[main] 短视频片段生成失败:', info.eventId, info.error);
+      },
+    });
     analyzer = new SafetyAnalyzer();
     visionClient = new VisionClient(modelsDir, join(__dirname, 'vision-worker.cjs'));
     rtspStream = new RtspStream();
@@ -356,6 +944,9 @@ if (!gotSingleInstanceLock) {
 
     setupIpc();
     createWindow();
+    applyDutySettings(store.loadConfig());
+    runAutoRetention();
+    autoRetentionTimer = setInterval(runAutoRetention, 60 * 60 * 1000);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -363,8 +954,24 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('before-quit', () => {
+    isQuitting = true;
+    if (autoRetentionTimer) {
+      clearInterval(autoRetentionTimer);
+      autoRetentionTimer = null;
+    }
     rtspStream?.stop();
+    clipRecorder?.dispose();
     visionClient?.dispose();
+    globalShortcut.unregisterAll();
+    muteShortcutRegistered = false;
+    if (tray) {
+      try {
+        tray.destroy();
+      } catch {
+        /* 忽略 */
+      }
+      tray = null;
+    }
   });
 
   app.on('window-all-closed', () => {

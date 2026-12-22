@@ -1,0 +1,609 @@
+/* App-level form modal surfaces (complements the existing modal tokens in base.css). */
+
+.ds-modal-backdrop {
+  padding: clamp(12px, 3vw, 28px);
+}
+
+.ds-modal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: min(88vh, 820px);
+  padding: 0;
+  overflow: hidden;
+  grid-template-columns: none;
+  grid-template-areas: none;
+}
+
+.ds-modal-card:focus {
+  outline: none;
+}
+
+.ds-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.ds-modal-head h2 {
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.ds-modal-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background 180ms var(--ease),
+    color 180ms var(--ease);
+}
+
+.ds-modal-close:hover:not(:disabled) {
+  background: var(--surface-tint);
+  color: var(--ink);
+}
+
+.ds-modal-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ds-modal-close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ds-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 18px 20px;
+  overflow: auto;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ds-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 13px 20px 15px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-tint);
+}
+
+.ds-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ds-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ds-form-row > label,
+.ds-form-row > .ds-form-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ds-form-row .input,
+.ds-form-row select,
+.ds-form-row textarea {
+  width: 100%;
+}
+
+.ds-form-hint {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ds-form-error {
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ds-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ds-form-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ds-form-inline > .ds-form-label {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ds-pin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 2px;
+}
+
+.ds-pin-actor {
+  width: min(260px, 100%);
+}
+
+.ds-pin-actor input {
+  width: 100%;
+  text-align: center;
+}
+
+/* Schedule editor (rules/zones effective windows). */
+
+.schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.schedule-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.schedule-presets > .ds-form-label {
+  margin-right: 4px;
+}
+
+.schedule-preset {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 180ms var(--ease),
+    border-color 180ms var(--ease),
+    color 180ms var(--ease);
+}
+
+.schedule-preset:hover {
+  border-color: var(--line-strong);
+}
+
+.schedule-preset.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.schedule-preset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.schedule-empty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.schedule-window {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface-tint);
+}
+
+.schedule-window-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.schedule-window-title {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.schedule-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.day-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease),
+    border-color 160ms var(--ease),
+    color 160ms var(--ease),
+    transform 180ms var(--ease-spring);
+}
+
+.day-chip:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.day-chip.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.day-chip:active {
+  transform: scale(0.93);
+}
+
+.day-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.schedule-times {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.schedule-times label {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 120px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.schedule-times .input {
+  width: 100%;
+  min-height: 34px;
+}
+
+.schedule-overnight {
+  align-self: center;
+  padding: 2px 6px;
+  border: 1px solid var(--hi-vis-line);
+  border-radius: 2px;
+  background: var(--hi-vis-soft);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.schedule-add {
+  align-self: flex-start;
+}
+
+@media (max-width: 480px) {
+  .schedule-presets {
+    gap: 5px;
+  }
+
+  .schedule-preset {
+    min-height: 32px;
+    padding: 0 11px;
+  }
+
+  .day-chip {
+    width: 36px;
+    height: 36px;
+  }
+
+  .schedule-times {
+    gap: 8px;
+  }
+}
+
+/* Zone templates manager. */
+
+.zone-template-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.zone-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.zone-template-empty {
+  padding: 18px 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.zone-template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface-tint);
+}
+
+.zone-template-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.zone-template-row:last-child {
+  border-bottom: 0;
+}
+
+.zone-template-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-soft);
+  background: var(--surface);
+}
+
+.zone-template-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.zone-template-copy strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zone-template-copy span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-width: 480px) {
+  .zone-template-row {
+    flex-wrap: wrap;
+  }
+
+  .zone-template-copy {
+    flex-basis: calc(100% - 48px);
+  }
+}
+
+/* Camera / workstation manager. */
+
+.camera-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.camera-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface-tint);
+}
+
+.camera-manage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.camera-manage-row:last-child {
+  border-bottom: 0;
+}
+
+.camera-manage-row.is-active {
+  background: var(--surface);
+}
+
+.camera-manage-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.camera-manage-main strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.camera-manage-main span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.camera-add-row {
+  display: flex;
+  gap: 8px;
+}
+
+.camera-add-row .input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+}
+
+.camera-switch-row {
+  display: flex;
+  gap: 8px;
+}
+
+.camera-switch-row select {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+}
+
+@media (max-width: 480px) {
+  .camera-manage-row {
+    flex-wrap: wrap;
+  }
+
+  .camera-add-row {
+    flex-direction: column;
+  }
+
+  .camera-add-row .btn {
+    align-self: flex-start;
+  }
+}
+
+/* Management lock panel shown in place of edit pages while the PIN is locked. */
+
+.management-lock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 320px;
+  margin: 26px 0;
+  padding: 40px 20px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  text-align: center;
+}
+
+.management-lock-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--hi-vis-soft);
+  color: var(--ink);
+}
+
+.management-lock h2 {
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.management-lock-actor {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .ds-modal-head {
+    padding: 15px 14px 12px;
+  }
+
+  .ds-modal-body {
+    padding: 14px;
+  }
+
+  .ds-modal-actions {
+    padding: 12px 14px 14px;
+  }
+
+  .ds-form-pair {
+    grid-template-columns: 1fr;
+  }
+}

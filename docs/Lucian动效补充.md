@@ -80,3 +80,22 @@
 - 未测试暗色主题切换（产品当前无该功能）。
 - 未验证安装向导在全新 Windows 机器上的执行、物理 USB 摄像头、真实 RTSP 相机与现场准确率；这些不属于本次动效改动。
 - 未调整 [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 的资产。
+
+---
+
+## 8. v1.1 功能扩展新增端口（2026-12-22）
+
+在 v1.0 的 #009 / #426 基础上，本轮按功能交互需要补充 6 个 Lucian 元素；均先用 `search` 定位、再 `get` 取源码后移植，许可注释保留在组件文件首行。
+
+| 元素 | 用在哪里 | 保留的动效 / 交互 | 适配 |
+|---|---|---|---|
+| [#026 6-digit code input](https://lucianlabs.dev/uxui-prompt/#026) | 管理 PIN 输入（`PinInput.tsx`，用于解锁弹窗与设置 PIN） | 数字逐格弹入（spring）；当前格闪烁光标；错误时整排抖动；自动进入下一格与粘贴 | 固定 6 位数字、受控 React state；校验与错误由真实 PIN API 返回驱动；去掉示例图标/标题；颜色映射为项目墨色/荧光黄/绿/红 |
+| [#178 Bulk selection dock](https://lucianlabs.dev/uxui-prompt/#178) | 事件中心批量复核浮条（`events-BulkDock.tsx`） | 选中数量、深色浮动 dock、三枚操作按钮、滑入与按钮状态反馈 | 真实选中计数与“确认 / 误报 / 取消”；保留 9px 圆角、38px 按钮高度与过渡曲线 |
+| [#470 Undo button](https://lucianlabs.dev/uxui-prompt/#470) | 事件中心复核撤销条（`events-UndoBar.tsx`） | 倒计时胶囊、悬停/聚焦暂停、焦点保持、到时自动收起 | 真实撤销上一批复核（含批次中每条的原状态/备注）；5 秒可撤销，过期自动收起 |
+| [#433 Checkbox](https://lucianlabs.dev/uxui-prompt/#433) | 事件列表/全选复选框（`events-Checkbox.tsx`） | 勾选绘制、半选态、按压反馈 | 仅移植 checkbox 部分；绑定真实批量选择、全选当前筛选、禁用与键盘可选 |
+| [#092 Empty search that loosens filters](https://lucianlabs.dev/uxui-prompt/#092) | 事件检索无结果（`events-EmptySearch.tsx`） | 空态给出一键放宽筛选的候选动作 | 候选来自真实筛选条件（改为全部类型/状态、清空关键词/日期等）；不虚构结果计数 |
+| [#047 Period segmented control](https://lucianlabs.dev/uxui-prompt/#047) | 报表周期切换（`reports-PeriodControl.tsx`） | 选中滑块拉伸移动；KPI 数字复用 #426 里程表；趋势图切换 | 今日 / 本周 / 自定义；与报表数据范围、区间标签、导出与打印联动；无数据时为空态 |
+
+配套交互（项目自建，不属于 Lucian 元素）：带焦点陷阱/Esc/焦返还的 `Modal`；作用域内键盘快捷键（J/K、C/F、/、Esc、?）；时段编辑器、工位管理、区域模板、拖拽顶点与矩形框选；设置页折叠/展开与安全锁面板。
+
+验证：`npm test`（14 → 含新增 reminders 共 15 文件；最终数字见 README/验收记录）全部通过；Chromium 148 演示模式回归覆盖设置 PIN → 锁定 → 解锁、9 条规则与模型档位、时段编辑、通知渠道新增/测试、批量误报复核 + 撤销、工位新增/切换/轮巡、矩形区域 + 拖动顶点 + 模板保存、报表含数据与空态、6 个页面 1440/390 无横向溢出与无 console/page error。Windows 实机结果见 README 的 v1.1 记录。

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleAlert,
+  Clock3,
   Crosshair,
   MapPin,
   RotateCcw,
@@ -13,24 +14,32 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
+  BEHAVIOR_RULE_KEYS,
   DEFAULT_GENERAL,
   DEFAULT_RULES,
+  MODEL_PROFILE_LABELS,
+  MODEL_PROFILE_SHORT,
   RULE_KEYS,
   RULE_META,
   SENSITIVITY_LABELS,
   cloneRules,
+  isRuleSupportedByProfile,
+  normalizeSchedule,
 } from '../../shared/defaults';
 import type {
   AppConfig,
   CameraProfile,
   GeneralSettings,
+  ModelProfile,
   RuleKey,
   RuleSettingsMap,
   Sensitivity,
+  TimeWindow,
   Zone,
 } from '../../shared/types';
 import type { ToastKind } from '../appTypes';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ScheduleEditor, scheduleDescription, scheduleSummary } from '../components/ScheduleEditor';
 import {
   EmptyState,
   PageHeader,
@@ -46,9 +55,12 @@ interface RuleDraft {
   enabled: boolean;
   confirmSec: string;
   cooldownSec: string;
+  schedule?: TimeWindow[];
 }
 
 type RuleDraftMap = Record<RuleKey, RuleDraft>;
+
+type ScheduleTarget = { kind: 'rule'; key: RuleKey } | { kind: 'zone'; zoneId: string };
 
 function toRuleDrafts(rules: RuleSettingsMap): RuleDraftMap {
   const out = {} as RuleDraftMap;
@@ -57,6 +69,9 @@ function toRuleDrafts(rules: RuleSettingsMap): RuleDraftMap {
       enabled: rules[key].enabled,
       confirmSec: String(rules[key].confirmSec),
       cooldownSec: String(rules[key].cooldownSec),
+      ...(rules[key].schedule?.length
+        ? { schedule: rules[key].schedule.map((window) => ({ ...window, days: [...window.days] })) }
+        : {}),
     };
   }
   return out;
@@ -74,6 +89,7 @@ function sanitizeRules(drafts: RuleDraftMap, saved: RuleSettingsMap): RuleSettin
     const draft = drafts[key];
     const confirmRaw = numeric(draft.confirmSec);
     const cooldownRaw = numeric(draft.cooldownSec);
+    const schedule = normalizeSchedule(draft.schedule);
     out[key] = {
       enabled: draft.enabled,
       confirmSec:
@@ -84,6 +100,7 @@ function sanitizeRules(drafts: RuleDraftMap, saved: RuleSettingsMap): RuleSettin
         Number.isFinite(cooldownRaw) && draft.cooldownSec.trim() !== ''
           ? Math.round(clamp(cooldownRaw, 1, 600))
           : saved[key].cooldownSec,
+      ...(schedule ? { schedule } : {}),
     };
   }
   return out;
@@ -98,18 +115,13 @@ function rulesEqual(drafts: RuleDraftMap, saved: RuleSettingsMap): boolean {
     if (!Number.isFinite(confirmRaw) || confirmRaw !== target.confirmSec) return false;
     const cooldownRaw = numeric(draft.cooldownSec);
     if (!Number.isFinite(cooldownRaw) || cooldownRaw !== target.cooldownSec) return false;
+    if (JSON.stringify(draft.schedule ?? []) !== JSON.stringify(target.schedule ?? [])) return false;
   }
   return true;
 }
 
 function generalEqual(a: GeneralSettings, b: GeneralSettings): boolean {
-  return (
-    a.analysisFps === b.analysisFps &&
-    a.sensitivity === b.sensitivity &&
-    a.audioEnabled === b.audioEnabled &&
-    a.speechEnabled === b.speechEnabled &&
-    a.showSkeleton === b.showSkeleton
-  );
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 export interface RulesPageProps {
@@ -140,18 +152,10 @@ export function RulesPage({
   const [pendingDelete, setPendingDelete] = useState<Zone | null>(null);
   const [deletingZone, setDeletingZone] = useState(false);
   const [activeTab, setActiveTab] = useState<'rules' | 'zones'>('rules');
+  const [scheduleTarget, setScheduleTarget] = useState<ScheduleTarget | null>(null);
 
-  const rulesSignature = RULE_KEYS.map(
-    (key) =>
-      `${key}:${camera.rules[key].enabled}:${camera.rules[key].confirmSec}:${camera.rules[key].cooldownSec}`,
-  ).join('|');
-  const generalSignature = [
-    config.general.analysisFps,
-    config.general.sensitivity,
-    config.general.audioEnabled,
-    config.general.speechEnabled,
-    config.general.showSkeleton,
-  ].join('|');
+  const rulesSignature = RULE_KEYS.map((key) => JSON.stringify(camera.rules[key])).join('|');
+  const generalSignature = JSON.stringify(config.general);
 
   /* 外部配置（保存/其他页面修改）变化时同步草稿；仅区域变化不会重置规则草稿 */
   useEffect(() => {
@@ -203,7 +207,52 @@ export function RulesPage({
   const handleResetDefaults = () => {
     setDraftRules(toRuleDrafts({ ...cloneRules(DEFAULT_RULES) }));
     setDraftGeneral({ ...DEFAULT_GENERAL });
-    notify('info', '已恢复默认规则与通用设置，请点击「保存配置」后生效。');
+    notify('info', '已恢复默认值，保存后生效。');
+  };
+
+  const editingRuleKey = scheduleTarget?.kind === 'rule' ? scheduleTarget.key : null;
+  const editingZone =
+    scheduleTarget?.kind === 'zone'
+      ? camera.zones.find((zone) => zone.id === scheduleTarget.zoneId) ?? null
+      : null;
+  const scheduleTitle = editingRuleKey
+    ? `${RULE_META[editingRuleKey].label} · 时段`
+    : editingZone
+      ? `${editingZone.name} · 时段`
+      : '生效时段';
+  const scheduleValue = editingRuleKey
+    ? draftRules[editingRuleKey]?.schedule
+    : editingZone?.schedule;
+
+  const saveSchedule = async (windows: TimeWindow[] | undefined) => {
+    if (!scheduleTarget) return;
+    if (scheduleTarget.kind === 'rule') {
+      const key = scheduleTarget.key;
+      setDraftRules((prev) => ({
+        ...prev,
+        [key]: {
+          ...prev[key],
+          ...(windows?.length ? { schedule: windows } : { schedule: undefined }),
+        },
+      }));
+      setScheduleTarget(null);
+      return;
+    }
+    const targetId = scheduleTarget.zoneId;
+    try {
+      await saveZones(
+        camera.zones.map((zone) =>
+          zone.id === targetId
+            ? { ...zone, ...(windows?.length ? { schedule: windows } : { schedule: undefined }) }
+            : zone,
+        ),
+      );
+      notify('success', '时段已保存。');
+      setScheduleTarget(null);
+    } catch (error) {
+      notify('error', `保存时段失败：${friendlyError(error)}`);
+      throw error;
+    }
   };
 
   const handleSave = async () => {
@@ -217,6 +266,11 @@ export function RulesPage({
         sensitivity: SENSITIVITY_OPTIONS.includes(draftGeneral.sensitivity)
           ? draftGeneral.sensitivity
           : 'standard',
+        modelProfile: (['standard', 'lite', 'behavior'] as ModelProfile[]).includes(
+          draftGeneral.modelProfile,
+        )
+          ? draftGeneral.modelProfile
+          : 'standard',
       };
       const next: AppConfig = {
         ...config,
@@ -229,7 +283,7 @@ export function RulesPage({
       const savedCamera = saved.cameras.find((item) => item.id === camera.id) ?? saved.cameras[0];
       if (savedCamera) setDraftRules(toRuleDrafts(savedCamera.rules));
       setDraftGeneral({ ...saved.general });
-      notify('success', '规则与通用设置已保存，并对实时画面立即生效。');
+      notify('success', '已保存。');
     } catch (error) {
       notify('error', `保存配置失败：${friendlyError(error)}`);
     } finally {
@@ -340,7 +394,7 @@ export function RulesPage({
           onKeyDown={handleTabKeyDown}
         >
           检测规则
-          <span className="tab-count">5</span>
+          <span className="tab-count">{RULE_KEYS.length}</span>
         </button>
         <button
           type="button"
@@ -368,7 +422,7 @@ export function RulesPage({
           <section className="sheet rules-sheet" aria-label="检测规则">
             <header className="sheet-head">
               <h2>检测规则</h2>
-              <span className="head-count">5</span>
+              <span className="head-count">{RULE_KEYS.length}</span>
             </header>
 
             <div className="rule-table" role="table" aria-label="检测规则配置">
@@ -384,11 +438,14 @@ export function RulesPage({
                 const Icon = RULE_ICON[key];
                 const draft = draftRules[key];
                 const enabled = draft.enabled;
+                const supported = isRuleSupportedByProfile(draftGeneral.modelProfile, key);
                 return (
                   <div
                     key={key}
                     role="row"
-                    className={`rule-row tone-${meta.severity} ${enabled ? '' : 'is-disabled'}`}
+                    className={`rule-row tone-${meta.severity} ${enabled ? '' : 'is-disabled'} ${
+                      BEHAVIOR_RULE_KEYS.includes(key) ? 'is-behavior' : ''
+                    } ${supported ? '' : 'is-unsupported'}`.trim()}
                     data-testid={`rule-row-${key}`}
                   >
                     <div className="rule-info" role="cell">
@@ -397,6 +454,20 @@ export function RulesPage({
                       </span>
                       <span className="rule-text">
                         <span className="rule-label">{meta.label}</span>
+                        <span className="rule-meta-line">
+                          <button
+                            type="button"
+                            className="rule-schedule-btn"
+                            onClick={() => setScheduleTarget({ kind: 'rule', key })}
+                            title={scheduleDescription(draft.schedule)}
+                            aria-label={`设置${meta.label}生效时段：${scheduleDescription(draft.schedule)}`}
+                            disabled={saving}
+                          >
+                            <Clock3 size={11} aria-hidden="true" />
+                            {scheduleSummary(draft.schedule)}
+                          </button>
+                          {!supported ? <span className="rule-unavailable">当前档位不可用</span> : null}
+                        </span>
                       </span>
                     </div>
 
@@ -466,7 +537,8 @@ export function RulesPage({
                 高级检测参数
               </span>
               <span className="advanced-current">
-                {SENSITIVITY_LABELS[draftGeneral.sensitivity]} · {draftGeneral.analysisFps} FPS
+                {SENSITIVITY_LABELS[draftGeneral.sensitivity]} · {draftGeneral.analysisFps} FPS ·{' '}
+                {MODEL_PROFILE_SHORT[draftGeneral.modelProfile]}
               </span>
               <ChevronDown size={15} className="advanced-chevron" aria-hidden="true" />
             </summary>
@@ -528,6 +600,29 @@ export function RulesPage({
                   </span>
                 ))}
               </div>
+            </div>
+
+            <div className="general-block model-block">
+              <h3 className="block-title">检测模型</h3>
+              <label className="model-select-wrap">
+                <select
+                  className="input"
+                  value={draftGeneral.modelProfile}
+                  onChange={(event) =>
+                    setDraftGeneral((prev) => ({
+                      ...prev,
+                      modelProfile: event.target.value as ModelProfile,
+                    }))
+                  }
+                  aria-label="检测模型档位"
+                >
+                  {(Object.keys(MODEL_PROFILE_LABELS) as ModelProfile[]).map((profile) => (
+                    <option key={profile} value={profile}>
+                      {MODEL_PROFILE_LABELS[profile]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
             </div>
@@ -595,6 +690,17 @@ export function RulesPage({
                             {zone.enabled ? '已启用' : '已停用'}
                           </span>
                           <span>{zone.points.length} 个顶点</span>
+                          <button
+                            type="button"
+                            className="zone-schedule-btn"
+                            onClick={() => setScheduleTarget({ kind: 'zone', zoneId: zone.id })}
+                            title={scheduleDescription(zone.schedule)}
+                            aria-label={`设置${zone.name}生效时段：${scheduleDescription(zone.schedule)}`}
+                            disabled={busy || saving}
+                          >
+                            <Clock3 size={11} aria-hidden="true" />
+                            {scheduleSummary(zone.schedule)}
+                          </button>
                         </span>
                       </span>
                       <span className="zone-manage-actions">
@@ -625,6 +731,14 @@ export function RulesPage({
           </section>
         </div>
       )}
+
+      <ScheduleEditor
+        open={scheduleTarget !== null}
+        title={scheduleTitle}
+        value={scheduleValue}
+        onClose={() => setScheduleTarget(null)}
+        onSave={saveSchedule}
+      />
 
       <ConfirmDialog
         open={pendingDelete !== null}

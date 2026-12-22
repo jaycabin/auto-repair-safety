@@ -1054,6 +1054,58 @@
   font-weight: 700;
   line-height: 1;
   transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition:
+    transform 180ms var(--ease-spring),
+    box-shadow 180ms var(--ease);
+}
+
+.draft-point:hover {
+  box-shadow: 0 0 0 5px rgba(216, 224, 90, 0.24);
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.draft-point.is-dragging {
+  z-index: 6;
+  cursor: grabbing;
+  box-shadow: 0 0 0 7px rgba(216, 224, 90, 0.28);
+  transform: translate(-50%, -50%) scale(1.12);
+}
+
+.draft-point:focus-visible {
+  outline: 2px solid var(--hi-vis);
+  outline-offset: 3px;
+}
+
+/* 区域编辑辅助：网格、矩形预览、拖动点 */
+
+.edit-grid line {
+  stroke: rgba(244, 242, 233, 0.14);
+  stroke-width: 1px;
+  stroke-dasharray: 2 6;
+  vector-effect: non-scaling-stroke;
+}
+
+.stage-frame.is-drawing-rect {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.rect-preview {
+  position: absolute;
+  z-index: 3;
+  border: 2px dashed var(--hi-vis);
+  border-radius: 2px;
+  background: rgba(216, 224, 90, 0.15);
+  pointer-events: none;
+}
+
+.rect-preview-undercar {
+  border-color: var(--info-on-ink);
+  background: rgba(169, 202, 226, 0.15);
 }
 
 .edit-stage-hint {

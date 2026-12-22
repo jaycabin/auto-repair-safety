@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { MapPin, Wrench } from 'lucide-react';
 import type {
@@ -119,6 +120,7 @@ export function LiveOverlay({
   editing,
   draftPoints,
   editKind,
+  onMoveDraftPoint,
 }: {
   frameSize: { width: number; height: number };
   persons: PersonAnalysis[];
@@ -127,15 +129,18 @@ export function LiveOverlay({
   editing: boolean;
   draftPoints: NormalizedPoint[];
   editKind: ZoneKind;
+  onMoveDraftPoint?: (index: number, point: NormalizedPoint) => void;
 }) {
   const width = frameSize.width || 1280;
   const height = frameSize.height || 720;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<number | null>(null);
   const draftPointsAttr = draftPoints
     .map((p) => `${clamp(p.x, 0, 1) * width},${clamp(p.y, 0, 1) * height}`)
     .join(' ');
 
   return (
-    <div className={`live-overlay ${editing ? 'is-editing' : ''}`}>
+    <div ref={rootRef} className={`live-overlay ${editing ? 'is-editing' : ''}`}>
       <svg
         className="overlay-svg"
         viewBox={`0 0 ${width} ${height}`}
@@ -143,6 +148,19 @@ export function LiveOverlay({
         aria-hidden="true"
         focusable="false"
       >
+        {editing ? (
+          <g className="edit-grid">
+            {Array.from({ length: 19 }, (_, index) => {
+              const ratio = (index + 1) / 20;
+              return (
+                <g key={index}>
+                  <line x1={ratio * width} y1={0} x2={ratio * width} y2={height} />
+                  <line x1={0} y1={ratio * height} x2={width} y2={ratio * height} />
+                </g>
+              );
+            })}
+          </g>
+        ) : null}
         {zones.map((zone) => (
           <polygon
             key={zone.id}
@@ -261,9 +279,61 @@ export function LiveOverlay({
       {editing
         ? draftPoints.map((point, index) => (
             <div
-              key={`${index}-${point.x}-${point.y}`}
-              className="draft-point"
+              key={`point-${index}`}
+              className={`draft-point ${dragging === index ? 'is-dragging' : ''}`.trim()}
               style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
+              role="button"
+              tabIndex={0}
+              aria-label={`顶点 ${index + 1}`}
+              title="拖动调整顶点"
+              onPointerDown={(event) => {
+                if (!onMoveDraftPoint) return;
+                event.stopPropagation();
+                event.preventDefault();
+                try {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                } catch {
+                  /* 忽略捕获失败 */
+                }
+                setDragging(index);
+              }}
+              onPointerMove={(event) => {
+                if (dragging !== index || !onMoveDraftPoint) return;
+                event.stopPropagation();
+                const rect = rootRef.current?.getBoundingClientRect();
+                if (!rect || !rect.width || !rect.height) return;
+                onMoveDraftPoint(index, {
+                  x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
+                  y: clamp((event.clientY - rect.top) / rect.height, 0, 1),
+                });
+              }}
+              onPointerUp={(event) => {
+                if (dragging !== index) return;
+                event.stopPropagation();
+                try {
+                  event.currentTarget.releasePointerCapture(event.pointerId);
+                } catch {
+                  /* 忽略释放失败 */
+                }
+                setDragging(null);
+              }}
+              onPointerCancel={() => setDragging(null)}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (!onMoveDraftPoint) return;
+                const step = event.shiftKey ? 0.01 : 0.02;
+                const dx =
+                  event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+                const dy =
+                  event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+                if (!dx && !dy) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onMoveDraftPoint(index, {
+                  x: clamp(point.x + dx, 0, 1),
+                  y: clamp(point.y + dy, 0, 1),
+                });
+              }}
             >
               {index + 1}
             </div>

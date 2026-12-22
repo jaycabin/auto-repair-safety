@@ -49,6 +49,8 @@ extraResources:
     filter:
       - "*.onnx"
       - "README.md"
+  - from: build/icon.png
+    to: tray-icon.png
 
 # The UI is Chinese; keep the Electron zh-CN locale plus en-US fallback and
 # drop the other locale packs to trim the bundle.

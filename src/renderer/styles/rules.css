@@ -194,6 +194,66 @@
   line-height: 1.35;
 }
 
+.rule-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+}
+
+.rule-schedule-btn,
+.zone-schedule-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: color 150ms var(--ease);
+}
+
+.rule-schedule-btn:hover:not(:disabled),
+.zone-schedule-btn:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rule-schedule-btn:focus-visible,
+.zone-schedule-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.rule-schedule-btn:disabled,
+.zone-schedule-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rule-unavailable {
+  color: var(--warn);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.rule-row.is-unsupported .rule-icon {
+  border-style: dashed;
+  opacity: 0.65;
+}
+
+.rule-row.is-unsupported .rule-label {
+  color: var(--muted);
+}
+
 .rule-desc {
   color: var(--muted);
   font-size: 11.5px;
@@ -338,6 +398,20 @@
 
 .general-block {
   min-width: 0;
+}
+
+.general-block.model-block {
+  grid-column: 1 / -1;
+}
+
+.model-select-wrap {
+  display: block;
+  max-width: 360px;
+}
+
+.model-select-wrap .input {
+  width: 100%;
+  min-height: 36px;
 }
 
 .block-title {
@@ -584,8 +658,7 @@
 
 .zone-state {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  align-items: center;  gap: 4px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;

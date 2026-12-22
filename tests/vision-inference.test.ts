@@ -6,6 +6,7 @@
  *
  * 本机（CPU）单帧约 0.3s、模型加载约 1s，测试 timeout 统一放宽到 120s。
  */
+import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,12 +15,18 @@ import { build } from 'esbuild';
 import { encode as encodeJpeg } from 'jpeg-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  ModelProfile,
   NormalizedBox,
   VisionFrameResult,
   VisionWorkerRequest,
   VisionWorkerResponse,
 } from '../src/shared/types';
 import { VisionEngine, resolveModelDir } from '../src/vision/engine';
+
+/** 测试侧请求：shared 契约 + 内部档位扩展字段（与 workerProtocol.ts 一致）。 */
+interface ProfileRequest extends VisionWorkerRequest {
+  modelProfile?: ModelProfile;
+}
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SAMPLE_PATH = join(repoRoot, 'tests', 'fixtures', 'sample-ppe.jpg');
@@ -186,12 +193,72 @@ describe('resolveModelDir 回退顺序', () => {
 });
 
 /* ------------------------------------------------------------------ */
+/* 模型档位（modelProfile）                                            */
+/* ------------------------------------------------------------------ */
+
+describe('模型档位（modelProfile）', () => {
+  it('lite：只跑 coco+ppe，poses 为空、poseMs=0；切 standard 时懒加载姿态', async () => {
+    const engine = await VisionEngine.create({ modelDir: MODEL_DIR, modelProfile: 'lite' });
+    try {
+      const jpeg = new Uint8Array(readFileSync(SAMPLE_PATH));
+      const lite = await engine.analyzeJpeg(jpeg); // 未传档位 → 使用引擎默认 lite
+      expect(lite.poses).toEqual([]);
+      expect(lite.timings.poseMs).toBe(0);
+      expect(lite.detections.some((d) => d.model === 'coco' && d.label === 'person')).toBe(true);
+      expect(lite.detections.some((d) => d.model === 'ppe' && d.label === 'hat')).toBe(true);
+      expectValidFrameResult(lite);
+
+      const standard = await engine.analyzeJpeg(jpeg, 'standard');
+      expect(standard.poses.length).toBeGreaterThanOrEqual(1);
+      expect(standard.detections.some((d) => d.model === 'ppe' && d.label === 'vest')).toBe(true);
+      expect(standard.detections.some((d) => d.model === 'coco' && d.label === 'person')).toBe(true);
+      expect(standard.timings.poseMs).toBeGreaterThan(0);
+    } finally {
+      await engine.dispose();
+    }
+  }, TEST_TIMEOUT);
+
+  it('behavior：只跑 coco+pose、无 ppe；并发切 lite/standard 懒加载 ppe 不冲突；可切回 behavior', async () => {
+    const engine = await VisionEngine.create({ modelDir: MODEL_DIR, modelProfile: 'behavior' });
+    try {
+      const jpeg = new Uint8Array(readFileSync(SAMPLE_PATH));
+      const behavior = await engine.analyzeJpeg(jpeg);
+      expect(behavior.poses.length).toBeGreaterThanOrEqual(1);
+      expect(behavior.detections.filter((d) => d.model === 'ppe')).toHaveLength(0);
+      expect(behavior.detections.some((d) => d.model === 'coco' && d.label === 'person')).toBe(true);
+      expect(behavior.detections.some((d) => d.model === 'coco' && d.label === 'cell phone')).toBe(false);
+      expectValidFrameResult(behavior);
+
+      // 并发请求两个都需要懒加载 ppe 的档位：加载 Promise 合并，不应重复初始化/报错。
+      const [lite, standard] = await Promise.all([
+        engine.analyzeJpeg(jpeg, 'lite'),
+        engine.analyzeJpeg(jpeg, 'standard'),
+      ]);
+      expect(lite.poses).toEqual([]);
+      expect(lite.timings.poseMs).toBe(0);
+      expect(lite.detections.some((d) => d.model === 'ppe' && d.label === 'hat')).toBe(true);
+      expect(standard.poses.length).toBeGreaterThanOrEqual(1);
+      expect(standard.detections.some((d) => d.model === 'ppe' && d.label === 'hat')).toBe(true);
+      expectValidFrameResult(lite);
+      expectValidFrameResult(standard);
+
+      // 切回 behavior：ppe session 保留在内存但跳过推理。
+      const back = await engine.analyzeJpeg(jpeg, 'behavior');
+      expect(back.detections.filter((d) => d.model === 'ppe')).toHaveLength(0);
+      expect(back.poses.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      await engine.dispose();
+    }
+  }, TEST_TIMEOUT);
+});
+
+/* ------------------------------------------------------------------ */
 /* worker_threads 端到端                                               */
 /* ------------------------------------------------------------------ */
 
 interface WorkerClient {
   worker: Worker;
-  post(request: VisionWorkerRequest, timeoutMs?: number): Promise<VisionWorkerResponse>;
+  post(request: ProfileRequest, timeoutMs?: number): Promise<VisionWorkerResponse>;
 }
 
 function waitForResponse(
@@ -236,12 +303,15 @@ describe('vision worker（worker_threads 端到端）', () => {
   const workers: Worker[] = [];
   let tempRoot = '';
   let workerFile = '';
+  let clientFile = '';
   let worker: Worker | undefined;
   const sampleJpeg = readFileSync(SAMPLE_PATH);
   const sampleBytes = new Uint8Array(sampleJpeg);
 
-  function spawnWorker(modelDir?: string): Worker {
-    const workerData = modelDir === undefined ? {} : { modelDir };
+  function spawnWorker(modelDir?: string, modelProfile?: ModelProfile): Worker {
+    const workerData: { modelDir?: string; modelProfile?: ModelProfile } = {};
+    if (modelDir !== undefined) workerData.modelDir = modelDir;
+    if (modelProfile !== undefined) workerData.modelProfile = modelProfile;
     const created = new Worker(workerFile, { workerData });
     // 常驻 error 监听，避免响应等待结束后出现未处理的 worker error 事件。
     created.on('error', (error) => {
@@ -278,6 +348,17 @@ describe('vision worker（worker_threads 端到端）', () => {
       external: ['onnxruntime-node'],
       logLevel: 'silent',
     });
+    // VisionClient 集成测试：把 src/main/visionClient.ts 打成 CJS（无 onnxruntime 依赖）。
+    clientFile = join(tempRoot, 'vision-client.cjs');
+    await build({
+      entryPoints: [join(repoRoot, 'src', 'main', 'visionClient.ts')],
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      target: 'node22',
+      outfile: clientFile,
+      logLevel: 'silent',
+    });
   }, TEST_TIMEOUT);
 
   afterAll(async () => {
@@ -285,7 +366,9 @@ describe('vision worker（worker_threads 端到端）', () => {
       activeWorker.removeAllListeners();
       await activeWorker.terminate().catch(() => undefined);
     }
-    if (tempRoot) rmSync(tempRoot, { recursive: true, force: true });
+    if (tempRoot) {
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   }, TEST_TIMEOUT);
 
   it('样例图经 worker 返回完整 VisionFrameResult（与引擎直跑口径一致）', async () => {
@@ -381,5 +464,81 @@ describe('vision worker（worker_threads 端到端）', () => {
     expect(response.ok).toBe(true);
     if (!response.result) throw new Error('缺省 modelDir 的 worker 响应缺少 result');
     expectDemoBaseline(response.result);
+  }, TEST_TIMEOUT);
+
+  it('请求级 modelProfile：lite 无姿态、behavior 无 PPE、缺省 standard；非法档位回错且 worker 存活', async () => {
+    const profileWorker = spawnWorker(MODEL_DIR, 'lite');
+    const client = clientFor(profileWorker);
+
+    const lite = await client.post({ id: 40, jpeg: sampleBytes, modelProfile: 'lite' });
+    expect(lite.ok).toBe(true);
+    const liteResult = lite.result;
+    if (!liteResult) throw new Error('lite 响应缺少 result');
+    expect(liteResult.poses).toHaveLength(0);
+    expect(liteResult.timings.poseMs).toBe(0);
+    expect(liteResult.detections.some((d) => d.model === 'ppe' && d.label === 'hat')).toBe(true);
+    expectValidFrameResult(liteResult);
+
+    const behavior = await client.post({ id: 41, jpeg: sampleBytes, modelProfile: 'behavior' });
+    expect(behavior.ok).toBe(true);
+    const behaviorResult = behavior.result;
+    if (!behaviorResult) throw new Error('behavior 响应缺少 result');
+    expect(behaviorResult.poses.length).toBeGreaterThanOrEqual(1);
+    expect(behaviorResult.detections.filter((d) => d.model === 'ppe')).toHaveLength(0);
+    expect(behaviorResult.detections.some((d) => d.model === 'coco' && d.label === 'person')).toBe(true);
+    expectValidFrameResult(behaviorResult);
+
+    // 请求未带 modelProfile → standard（保持 v1.0 默认行为，即使 worker 以 lite 启动）。
+    const standard = await client.post({ id: 42, jpeg: sampleBytes });
+    expect(standard.ok).toBe(true);
+    if (!standard.result) throw new Error('standard 响应缺少 result');
+    expectDemoBaseline(standard.result);
+
+    // 非法档位：请求级错误，worker 不崩溃，后续仍可处理。
+    const bad = await client.post({
+      id: 43,
+      jpeg: sampleBytes,
+      modelProfile: 'ultra' as unknown as ModelProfile,
+    });
+    expect(bad.id).toBe(43);
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toMatch(/modelProfile/);
+    const afterBad = await client.post({ id: 44, jpeg: sampleBytes });
+    expect(afterBad.ok).toBe(true);
+  }, TEST_TIMEOUT);
+
+  it('VisionClient.detect(jpeg, modelProfile)：默认 standard，档位随请求转发', async () => {
+    const requireForRepo = createRequire(import.meta.url);
+    const { VisionClient } = requireForRepo(clientFile) as {
+      VisionClient: new (
+        modelDir: string,
+        workerPath?: string,
+      ) => {
+        detect(
+          jpeg: Uint8Array,
+          modelProfile?: ModelProfile,
+          timeoutMs?: number,
+        ): Promise<VisionFrameResult>;
+        dispose(): void;
+      };
+    };
+    const client = new VisionClient(MODEL_DIR, workerFile);
+    try {
+      const lite = await client.detect(sampleBytes, 'lite');
+      expect(lite.poses).toHaveLength(0);
+      expect(lite.detections.some((d) => d.model === 'ppe' && d.label === 'hat')).toBe(true);
+
+      const behavior = await client.detect(sampleBytes, 'behavior');
+      expect(behavior.poses.length).toBeGreaterThanOrEqual(1);
+      expect(behavior.detections.filter((d) => d.model === 'ppe')).toHaveLength(0);
+
+      // 未传档位 → standard。
+      const standard = await client.detect(sampleBytes);
+      expectDemoBaseline(standard);
+    } finally {
+      client.dispose();
+      // dispose 为同步 terminate；留出退出时间，避免清理临时目录时与 worker 退出竞态。
+      await new Promise((resolveWait) => setTimeout(resolveWait, 200));
+    }
   }, TEST_TIMEOUT);
 });

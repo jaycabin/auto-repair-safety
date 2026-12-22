@@ -1,7 +1,9 @@
 import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { VisionFrameResult, VisionWorkerResponse } from '../shared/types';
+import type { ModelProfile, VisionFrameResult, VisionWorkerResponse } from '../shared/types';
+import { normalizeModelProfile } from '../vision/profiles';
+import type { VisionWorkerRequestWithProfile } from '../vision/workerProtocol';
 
 interface PendingRequest {
   resolve: (result: VisionFrameResult) => void;
@@ -24,6 +26,8 @@ function friendlyVisionError(raw: string): Error {
 
 /**
  * 与视觉 worker 的通信客户端：单 worker、请求队列、超时/崩溃/初始化失败后可自动重建。
+ * 支持模型档位：`detect(jpeg, modelProfile)`；缺省 standard。首次创建 worker 时把档位作为
+ * workerData.modelProfile 传入用于启动加载；之后每次请求都在消息里带档位，worker 按需懒加载。
  */
 export class VisionClient {
   private worker: Worker | null = null;
@@ -39,13 +43,18 @@ export class VisionClient {
     this.workerPath = workerPath ?? join(__dirname, 'vision-worker.cjs');
   }
 
-  async detect(jpeg: Uint8Array, timeoutMs = 90000): Promise<VisionFrameResult> {
+  async detect(
+    jpeg: Uint8Array,
+    modelProfile: ModelProfile = 'standard',
+    timeoutMs = 90000,
+  ): Promise<VisionFrameResult> {
     if (this.disposed) throw new Error('视觉服务已关闭');
     // 先检查模型目录，再创建 worker，避免目录暂不可用时生成一个必然失败的 worker
     if (!existsSync(this.modelDir)) {
       throw new Error(`模型目录不存在: ${this.modelDir}`);
     }
-    const worker = this.ensureWorker();
+    const profile = normalizeModelProfile(modelProfile);
+    const worker = this.ensureWorker(profile);
     const id = this.nextId++;
     return await new Promise<VisionFrameResult>((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -55,7 +64,8 @@ export class VisionClient {
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timeout });
       try {
-        worker.postMessage({ id, jpeg });
+        const request: VisionWorkerRequestWithProfile = { id, jpeg, modelProfile: profile };
+        worker.postMessage(request);
       } catch (error) {
         clearTimeout(timeout);
         this.pending.delete(id);
@@ -74,13 +84,13 @@ export class VisionClient {
     }
   }
 
-  private ensureWorker(): Worker {
+  private ensureWorker(modelProfile: ModelProfile): Worker {
     if (this.worker) return this.worker;
     if (!existsSync(this.workerPath)) {
       throw new Error(`视觉 worker 不存在: ${this.workerPath}`);
     }
     const worker = new Worker(this.workerPath, {
-      workerData: { modelDir: this.modelDir },
+      workerData: { modelDir: this.modelDir, modelProfile },
     });
     worker.on('message', (message: VisionWorkerResponse) => {
       const pending = this.pending.get(message.id);

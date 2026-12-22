@@ -249,3 +249,180 @@
   line-height: var(--lx-line);
   text-align: center;
 }
+
+/* ---------- #026 6-digit code input → management PIN input ---------- */
+
+.ux {
+  font-family: inherit;
+  color: var(--ink);
+  letter-spacing: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ux,
+.ux *,
+.ux *::before,
+.ux *::after {
+  box-sizing: border-box;
+}
+
+.u026 {
+  --ux-surface: var(--surface);
+  --ux-line-2: var(--line);
+  --ux-accent: var(--ink);
+  --ux-accent-soft: var(--hi-vis-soft);
+  --ux-mint: var(--ok);
+  --ux-danger: var(--danger);
+  --ux-ink-2: var(--ink-soft);
+  --ux-ink-3: var(--muted);
+  --ux-ease: var(--ease);
+  --ux-spring: var(--ease-spring);
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.u026.is-disabled {
+  opacity: 0.55;
+}
+
+.u026-row {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+
+.u026-c {
+  position: relative;
+  width: 46px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--ux-surface);
+  box-shadow: inset 0 0 0 1.5px var(--ux-line-2);
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  transition:
+    box-shadow 0.25s var(--ux-ease),
+    background-color 0.4s var(--ux-ease),
+    color 0.4s,
+    transform 0.45s var(--ux-spring);
+}
+
+.u026-c > span {
+  display: block;
+  animation: u026-in 0.4s var(--ux-spring);
+}
+
+@keyframes u026-in {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+  }
+}
+
+.u026-c.cur {
+  box-shadow:
+    inset 0 0 0 2px var(--ux-accent),
+    0 0 0 4px var(--ux-accent-soft);
+}
+
+.u026-c.cur::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ux-accent);
+  animation: u026-blink 1s steps(1) infinite;
+}
+
+.u026-c.cur.has::after {
+  display: none;
+}
+
+@keyframes u026-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.u026.is-bad .u026-row {
+  animation: u026-shake 0.45s var(--ux-ease);
+}
+
+.u026.is-bad .u026-c {
+  box-shadow: inset 0 0 0 2px var(--ux-danger);
+  color: var(--ux-danger);
+}
+
+@keyframes u026-shake {
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(7px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.u026-real {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  cursor: text;
+}
+
+.u026-real:disabled {
+  cursor: not-allowed;
+}
+
+.u026:focus-within .u026-c.cur.has {
+  box-shadow:
+    inset 0 0 0 2px var(--ux-accent),
+    0 0 0 4px var(--ux-accent-soft);
+}
+
+@media (max-width: 380px) {
+  .u026-row {
+    gap: 6px;
+  }
+
+  .u026-c {
+    width: 42px;
+    height: 54px;
+    border-radius: 12px;
+    font-size: 23px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u026-c,
+  .u026-c > span,
+  .u026-c.cur::after,
+  .u026.is-bad .u026-row {
+    animation: none;
+    transition: none;
+  }
+}

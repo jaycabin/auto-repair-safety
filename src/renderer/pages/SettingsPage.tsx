@@ -1,34 +1,38 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import {
-  BadgeCheck,
-  Database,
-  FolderOpen,
-  HardDrive,
-  ScanLine,
-  Speech,
-  Volume2,
-} from 'lucide-react';
+import { BadgeCheck, Database, ScanLine, Speech, Volume2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { APP_NAME, APP_VERSION } from '../../shared/defaults';
-import type { AppInfo, AutoRepairApi, GeneralSettings } from '../../shared/types';
+import type {
+  AppConfig,
+  AppInfo,
+  AutoRepairApi,
+  GeneralSettings,
+  SecurityState,
+} from '../../shared/types';
 import type { ToastKind } from '../appTypes';
-import {
-  InlineNotice,
-  PageHeader,
-  Spinner,
-  Toggle,
-} from '../components/ui';
+import { InlineNotice, PageHeader, Spinner, Toggle } from '../components/ui';
 import { playAlertTone, speakAlert } from '../lib/audio';
 import { friendlyError } from '../lib/format';
+import { speechOptions } from '../lib/reminders';
+import { DutyPanel } from '../components/settings/DutyPanel';
+import { NotificationsPanel } from '../components/settings/NotificationsPanel';
+import { SecurityPanel } from '../components/settings/SecurityPanel';
+import { SamplesPanel, StoragePanel } from '../components/settings/StoragePanels';
+import { VoicePanel } from '../components/settings/VoicePanel';
 
 export interface SettingsPageProps {
   api: AutoRepairApi;
   isDemo: boolean;
+  active: boolean;
   appInfo: AppInfo | null;
   infoError: string | null;
   onRetryInfo: () => void;
-  general: GeneralSettings;
+  config: AppConfig;
+  security: SecurityState;
+  saveConfig: (next: AppConfig) => Promise<AppConfig>;
+  onSecurityChanged: (state: SecurityState) => void;
+  onDataChanged: () => Promise<void> | void;
   notify: (kind: ToastKind, message: string) => void;
   updateGeneral: (patch: Partial<GeneralSettings>) => Promise<unknown>;
 }
@@ -63,15 +67,20 @@ function platformLabel(platform: string): string {
 export function SettingsPage({
   api,
   isDemo,
+  active,
   appInfo,
   infoError,
   onRetryInfo,
-  general,
+  config,
+  security,
+  saveConfig,
+  onSecurityChanged,
+  onDataChanged,
   notify,
   updateGeneral,
 }: SettingsPageProps) {
+  const general = config.general;
   const [savingKey, setSavingKey] = useState<ReminderKey | null>(null);
-  const [openingDir, setOpeningDir] = useState(false);
 
   const version = appInfo?.version ?? APP_VERSION;
 
@@ -96,7 +105,7 @@ export function SettingsPage({
       notify('info', '请先开启「提示音」。');
       return;
     }
-    playAlertTone('high', true);
+    playAlertTone('high', true, general.audioVolume);
     notify('info', '正在播放提示音。');
   };
 
@@ -105,25 +114,8 @@ export function SettingsPage({
       notify('info', '请先开启「中文语音播报」。');
       return;
     }
-    speakAlert('检测到疑似人员跌倒，请立即查看。', true);
+    speakAlert('检测到疑似人员跌倒，请立即查看。', true, speechOptions(general));
     notify('info', '正在播放语音提醒。');
-  };
-
-  const handleOpenDir = async () => {
-    if (openingDir) return;
-    if (isDemo) {
-      notify('info', '演示模式没有本地数据目录。');
-      return;
-    }
-    setOpeningDir(true);
-    try {
-      await api.openDataDir();
-      notify('success', '已打开本地数据目录。');
-    } catch (error) {
-      notify('error', `打开数据目录失败：${friendlyError(error)}`);
-    } finally {
-      setOpeningDir(false);
-    }
   };
 
   return (
@@ -164,6 +156,7 @@ export function SettingsPage({
               );
             })}
           </div>
+          <VoicePanel general={general} updateGeneral={updateGeneral} notify={notify} />
           <div className="setting-tests">
             <span className="setting-tests-label">试听</span>
             <button
@@ -189,50 +182,32 @@ export function SettingsPage({
           </div>
         </section>
 
-        {!isDemo ? (
-          <section className="sheet reveal" style={{ '--i': 1 } as CSSProperties} aria-label="数据与存储">
-            <header className="sheet-head">
-              <h2>数据与存储</h2>
-              <button
-                type="button"
-                data-testid="open-data-dir"
-                className="btn btn-sm btn-outline"
-                onClick={() => void handleOpenDir()}
-                disabled={openingDir}
-                title="在系统文件管理器中打开本机数据目录"
-              >
-                {openingDir ? <Spinner size={14} /> : <FolderOpen size={14} aria-hidden="true" />}
-                打开数据目录
-              </button>
-            </header>
+        <DutyPanel config={config} saveConfig={saveConfig} notify={notify} />
 
-            <dl className="path-list">
-              <div className="path-row">
-                <dt>
-                  <HardDrive size={14} aria-hidden="true" />
-                  数据目录
-                </dt>
-                <dd className="mono">{appInfo?.dataDir || '—'}</dd>
-              </div>
-              <div className="path-row">
-                <dt>
-                  <Database size={14} aria-hidden="true" />
-                  事件目录
-                </dt>
-                <dd className="mono">{appInfo?.eventsDir || '—'}</dd>
-              </div>
-              <div className="path-row">
-                <dt>
-                  <FolderOpen size={14} aria-hidden="true" />
-                  模型目录
-                </dt>
-                <dd className="mono">{appInfo?.modelsDir || '—'}</dd>
-              </div>
-            </dl>
-          </section>
-        ) : null}
+        <NotificationsPanel api={api} config={config} saveConfig={saveConfig} notify={notify} />
 
-        <section className="sheet reveal" style={{ '--i': 2 } as CSSProperties} aria-label="模型来源与许可">
+        <StoragePanel
+          api={api}
+          active={active}
+          isDemo={isDemo}
+          config={config}
+          appInfo={appInfo}
+          saveConfig={saveConfig}
+          notify={notify}
+          onDataChanged={onDataChanged}
+        />
+
+        <SamplesPanel api={api} active={active} notify={notify} />
+
+        <SecurityPanel
+          api={api}
+          active={active}
+          security={security}
+          onSecurityChanged={onSecurityChanged}
+          notify={notify}
+        />
+
+        <section className="sheet reveal" style={{ '--i': 5 } as CSSProperties} aria-label="模型来源与许可">
           <header className="sheet-head">
             <h2>模型来源与许可</h2>
             {appInfo ? <span className="sheet-head-note">{appInfo.models.length} 个本地模型</span> : null}
