@@ -20,7 +20,7 @@ import type {
 import { getApi } from './api';
 import { PAGE_KEYS, PAGE_META, type PageKey, type ToastItem, type ToastKind } from './appTypes';
 import { AlertBanner } from './components/AlertBanner';
-import { Sidebar, Topbar } from './components/AppChrome';
+import { Topbar } from './components/AppChrome';
 import { Toasts } from './components/Toasts';
 import { useMonitor } from './hooks/useMonitor';
 import { playAlertTone, speakAlert, stopSpeech } from './lib/audio';
@@ -49,15 +49,19 @@ function BootScreen({
 }) {
   return (
     <div className="boot-screen">
-      <div className="boot-card card">
-        <div className="boot-logo" aria-hidden="true">
-          <ShieldCheck size={30} strokeWidth={2.1} />
+      <div className="boot-panel">
+        <div className="boot-brand">
+          <span className="brand-mark brand-mark--lg" aria-hidden="true">
+            安
+          </span>
+          <div>
+            <div className="boot-name">{APP_NAME}</div>
+            <div className="boot-tag">汽修场安全值班台</div>
+          </div>
         </div>
-        <div className="boot-title">{APP_NAME}</div>
-        <div className="boot-sub">AutoRepair Guard · 汽修场地人员安全检测与提醒</div>
 
         {bootError ? (
-          <>
+          <div className="boot-message">
             <div className="boot-error" role="alert">
               <TriangleAlert size={18} aria-hidden="true" />
               <div>
@@ -83,9 +87,10 @@ function BootScreen({
               </button>
             </div>
             <p className="boot-hint">
-              若持续失败，请检查主进程日志与数据目录权限（{isDemo ? '当前为浏览器演示模式' : 'Electron 本机模式'}）。
+              若持续失败，请检查主进程日志与数据目录权限（
+              {isDemo ? '当前为浏览器演示模式' : 'Electron 本机模式'}）。
             </p>
-          </>
+          </div>
         ) : (
           <div className="boot-loading" role="status">
             <LoaderCircle size={18} className="spin" aria-hidden="true" />
@@ -94,12 +99,12 @@ function BootScreen({
         )}
 
         {isDemo ? (
-          <div className="boot-demo">
+          <div className="boot-mode">
             <FlaskConical size={13} aria-hidden="true" />
-            未检测到 Electron API，当前使用内置 mock 演示模式
+            演示模式 · 当前使用内置模拟数据
           </div>
         ) : (
-          <div className="boot-real">
+          <div className="boot-mode">
             <ShieldCheck size={13} aria-hidden="true" />
             Electron 本机离线模式 · 数据仅保存在本机
           </div>
@@ -455,98 +460,103 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault();
+          const target = document.getElementById('main-content');
+          target?.focus();
+          target?.scrollIntoView({ block: 'start' });
+        }}
+      >
+        跳到主要内容
+      </a>
       <Topbar
+        page={page}
+        onNavigate={navigate}
+        openCount={openCount}
         isDemo={isDemo}
         running={monitor.running}
         starting={monitor.starting}
-        modelReady={monitor.modelReady}
-        latencyMs={monitor.latencyMs}
-        inferenceMs={monitor.inferenceMs}
-        fps={monitor.fps}
-        sourceLabel={monitor.sourceLabel}
         cameraName={camera.name}
       />
-      <div className="app-body">
-        <Sidebar
-          page={page}
-          onNavigate={navigate}
-          openCount={openCount}
-          isDemo={isDemo}
-          version={version}
+      {currentAlert ? (
+        <AlertBanner
+          event={currentAlert}
+          queueLength={alertQueue.length}
+          busyAction={alertBusy}
+          onConfirm={() => void handleAlertReview('confirmed')}
+          onFalsePositive={() => void handleAlertReview('false_positive')}
+          onClose={handleAlertClose}
         />
-        <main className="main" id="main-content">
-          {currentAlert ? (
-            <AlertBanner
-              event={currentAlert}
-              queueLength={alertQueue.length}
-              busyAction={alertBusy}
-              onConfirm={() => void handleAlertReview('confirmed')}
-              onFalsePositive={() => void handleAlertReview('false_positive')}
-              onClose={handleAlertClose}
+      ) : null}
+      <main className="app-main" id="main-content" tabIndex={-1}>
+        <div className="page-stack">
+          <div hidden={page !== 'live'}>
+            <LivePage
+              active={page === 'live'}
+              isDemo={isDemo}
+              config={config}
+              camera={camera}
+              events={events}
+              eventsLoading={eventsLoading}
+              eventsError={eventsError}
+              monitor={monitor}
+              editRequest={editRequest}
+              notify={notify}
+              saveZones={saveZones}
+              renameCamera={renameCamera}
+              onDemoEvent={handleDemoEvent}
+              navigate={navigate}
+              onRefreshEvents={refreshEventsSilent}
             />
-          ) : null}
-
-          <div className="page-stack">
-            <div hidden={page !== 'live'}>
-              <LivePage
-                active={page === 'live'}
-                isDemo={isDemo}
-                config={config}
-                camera={camera}
-                events={events}
-                eventsLoading={eventsLoading}
-                eventsError={eventsError}
-                monitor={monitor}
-                editRequest={editRequest}
-                notify={notify}
-                saveZones={saveZones}
-                renameCamera={renameCamera}
-                onDemoEvent={handleDemoEvent}
-                navigate={navigate}
-                onRefreshEvents={refreshEventsSilent}
-              />
-            </div>
-            <div hidden={page !== 'events'}>
-              <EventsPage
-                api={api}
-                isDemo={isDemo}
-                events={events}
-                loading={eventsLoading}
-                error={eventsError}
-                onRefresh={refreshEvents}
-                onReview={updateEventReview}
-                onClear={clearAllEvents}
-                notify={notify}
-                navigate={navigate}
-              />
-            </div>
-            <div hidden={page !== 'rules'}>
-              <RulesPage
-                config={config}
-                camera={camera}
-                isDemo={isDemo}
-                liveReady={monitor.running}
-                notify={notify}
-                saveConfig={persistConfig}
-                saveZones={saveZones}
-                onEditZones={handleEditZones}
-              />
-            </div>
-            <div hidden={page !== 'settings'}>
-              <SettingsPage
-                api={api}
-                isDemo={isDemo}
-                appInfo={appInfo}
-                infoError={infoError}
-                onRetryInfo={() => void loadInfo()}
-                general={config.general}
-                notify={notify}
-                updateGeneral={updateGeneral}
-              />
-            </div>
           </div>
-        </main>
-      </div>
+          <div hidden={page !== 'events'}>
+            <EventsPage
+              api={api}
+              isDemo={isDemo}
+              events={events}
+              loading={eventsLoading}
+              error={eventsError}
+              onRefresh={refreshEvents}
+              onReview={updateEventReview}
+              onClear={clearAllEvents}
+              notify={notify}
+              navigate={navigate}
+            />
+          </div>
+          <div hidden={page !== 'rules'}>
+            <RulesPage
+              config={config}
+              camera={camera}
+              isDemo={isDemo}
+              liveReady={monitor.running}
+              notify={notify}
+              saveConfig={persistConfig}
+              saveZones={saveZones}
+              onEditZones={handleEditZones}
+            />
+          </div>
+          <div hidden={page !== 'settings'}>
+            <SettingsPage
+              api={api}
+              isDemo={isDemo}
+              appInfo={appInfo}
+              infoError={infoError}
+              onRetryInfo={() => void loadInfo()}
+              general={config.general}
+              notify={notify}
+              updateGeneral={updateGeneral}
+            />
+          </div>
+        </div>
+        <footer className="app-foot">
+          <span>安修卫士 v{version}</span>
+          <span>仅做检测、提醒与留证，不替代现场安全管理。</span>
+          <span>{isDemo ? '演示模式 · 使用模拟数据' : '本机离线 · 数据不上传'}</span>
+        </footer>
+      </main>
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

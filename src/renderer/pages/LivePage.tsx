@@ -392,59 +392,15 @@ export function LivePage({
   const availableTabs = SOURCE_TABS.filter((tab) => tab.mode !== 'demo' || isDemo);
   const sourceMode = monitor.sourceMode;
 
-  const handleEmptyCta = () => {
-    if (sourceMode === 'file' && !monitor.fileName) {
-      fileInputRef.current?.click();
-      return;
-    }
-    if (sourceMode === 'rtsp' && !monitor.rtspUrl.trim()) {
-      const input = document.getElementById('rtsp-url') as HTMLInputElement | null;
-      input?.focus();
-      notify('info', '请输入 RTSP 地址后再开始监测。');
-      return;
-    }
-    void monitor.start();
-  };
-
-  const emptyCtaLabel =
-    sourceMode === 'demo'
-      ? '启动演示画面'
-      : sourceMode === 'file'
-        ? monitor.fileName
-          ? '播放本地视频'
-          : '选择本地视频'
-        : sourceMode === 'rtsp'
-          ? '连接 RTSP 并开始监测'
-          : '启动本机摄像头';
-
   return (
     <div className="page live-page" data-testid="page-live">
       <PageHeader
-        eyebrow="LIVE MONITORING · 01"
         title="实时监控"
-        description="单路实时监测 · 按分析帧率抽取 640px JPEG 送入本地模型 · 仅保留事件快照，不录连续视频"
-        actions={
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('events')}>
-            <BellRing size={15} aria-hidden="true" />
-            事件中心
-            {todayOpen > 0 ? <span className="count-pill">{todayOpen}</span> : null}
-          </button>
-        }
+        description="按分析帧率从单路画面抽帧，在本机检测安全帽、反光背心与危险行为；只保存事件发生时的快照。"
       />
 
-      {isDemo ? (
-        <div className="demo-strip" data-testid="demo-strip">
-          <FlaskConical size={15} aria-hidden="true" />
-          <span>
-            <strong>演示模式</strong>
-            ：当前使用合成车间画面与模拟检测 / 事件，不连接真实摄像头、模型与数据目录。真实 Electron
-            环境会自动使用 window.autoRepairAPI。
-          </span>
-        </div>
-      ) : null}
-
-      <div className="card control-deck">
-        <div className="deck-row deck-row-main">
+      <section className="control-strip" aria-label="视频源与监测控制">
+        <div className="control-row control-row-main">
           <div className="source-tabs" role="group" aria-label="视频源选择">
             {availableTabs.map((tab) => {
               const Icon = tab.icon;
@@ -464,7 +420,7 @@ export function LivePage({
                       : `选择${tab.label}`
                   }
                 >
-                  <Icon size={15} aria-hidden="true" />
+                  <Icon size={14} aria-hidden="true" />
                   {tab.label}
                 </button>
               );
@@ -504,9 +460,7 @@ export function LivePage({
                 >
                   <RefreshCw size={15} aria-hidden="true" />
                 </button>
-                {monitor.running ? (
-                  <span className="source-note">切换摄像头会自动重连</span>
-                ) : null}
+                {monitor.running ? <span className="source-note">切换设备会自动重连</span> : null}
               </div>
             ) : null}
 
@@ -527,7 +481,7 @@ export function LivePage({
                     {monitor.fileName}
                   </span>
                 ) : (
-                  <span className="source-note">未选择文件（支持浏览器可播放的 MP4 / WebM 等）</span>
+                  <span className="source-note">未选择文件 · 支持 MP4 / WebM</span>
                 )}
               </div>
             ) : null}
@@ -558,14 +512,14 @@ export function LivePage({
                     {monitor.rtspFrame ? '视频流已连接' : '等待视频帧…'}
                   </span>
                 ) : (
-                  <span className="source-note">本机 FFmpeg 解码；演示模式为模拟视频流</span>
+                  <span className="source-note">本机 FFmpeg 解码</span>
                 )}
               </div>
             ) : null}
 
             {sourceMode === 'demo' ? (
               <div className="source-inline">
-                <span className="source-note source-note-demo">
+                <span className="source-note">
                   <FlaskConical size={14} aria-hidden="true" />
                   合成车间画面与模拟人员；检测框、事件与告警均为演示数据。
                 </span>
@@ -573,82 +527,74 @@ export function LivePage({
             ) : null}
           </div>
 
-          <div className="deck-start">
-            <button
-              type="button"
-              data-testid="start-monitor"
-              className={`btn btn-monitor ${monitor.running ? 'is-stop' : 'is-start'}`}
-              onClick={() => {
-                if (monitor.running) void monitor.stop();
-                else void monitor.start();
-              }}
-              disabled={startDisabled}
-              title={startTitle}
-            >
-              {monitor.starting ? (
-                <LoaderCircle size={16} className="spin" aria-hidden="true" />
-              ) : monitor.running ? (
-                <Square size={14} fill="currentColor" aria-hidden="true" />
-              ) : (
-                <Play size={15} fill="currentColor" aria-hidden="true" />
-              )}
-              {monitor.starting ? '启动中…' : monitor.running ? '停止监测' : '开始监测'}
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="start-monitor"
+            className={`btn btn-primary start-button ${monitor.running ? 'is-running' : ''}`}
+            onClick={() => {
+              if (monitor.running) void monitor.stop();
+              else void monitor.start();
+            }}
+            disabled={startDisabled}
+            title={startTitle}
+          >
+            {monitor.starting ? (
+              <LoaderCircle size={16} className="spin" aria-hidden="true" />
+            ) : monitor.running ? (
+              <Square size={14} fill="currentColor" aria-hidden="true" />
+            ) : (
+              <Play size={15} fill="currentColor" aria-hidden="true" />
+            )}
+            {monitor.starting ? '启动中…' : monitor.running ? '停止监测' : '开始监测'}
+          </button>
         </div>
 
-        <div className="deck-row deck-row-sub">
+        <div className="control-row control-row-secondary">
           <div className="camera-name-field">
             <label htmlFor="camera-name-input" className="field-label">
               摄像头名称
             </label>
-            <input
-              id="camera-name-input"
-              data-testid="camera-name-input"
-              className="input input-name"
-              value={nameInput}
-              onChange={(event) => setNameInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  void saveCameraName();
-                }
-              }}
-              maxLength={24}
-              placeholder="例如：1 号工位"
-              aria-label="摄像头名称"
-            />
-            <button
-              type="button"
-              data-testid="camera-name-save"
-              className="btn btn-sm btn-outline"
-              onClick={() => void saveCameraName()}
-              disabled={savingName || !nameInput.trim() || nameInput.trim() === camera.name}
-              title={nameInput.trim() === camera.name ? '名称未修改' : '保存摄像头名称'}
-            >
-              {savingName ? (
-                <Spinner size={13} />
-              ) : nameInput.trim() === camera.name ? (
-                <Check size={14} aria-hidden="true" />
-              ) : (
-                <Save size={14} aria-hidden="true" />
-              )}
-              保存名称
-            </button>
+            <div className="camera-name-controls">
+              <input
+                id="camera-name-input"
+                data-testid="camera-name-input"
+                className="input"
+                value={nameInput}
+                onChange={(event) => setNameInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void saveCameraName();
+                  }
+                }}
+                maxLength={24}
+                placeholder="例如：1 号工位"
+                aria-label="摄像头名称"
+              />
+              <button
+                type="button"
+                data-testid="camera-name-save"
+                className="btn btn-sm btn-outline"
+                onClick={() => void saveCameraName()}
+                disabled={savingName || !nameInput.trim() || nameInput.trim() === camera.name}
+                title={nameInput.trim() === camera.name ? '名称未修改' : '保存摄像头名称'}
+              >
+                {savingName ? (
+                  <Spinner size={13} />
+                ) : nameInput.trim() === camera.name ? (
+                  <Check size={14} aria-hidden="true" />
+                ) : (
+                  <Save size={14} aria-hidden="true" />
+                )}
+                保存名称
+              </button>
+            </div>
           </div>
 
-          <div className="deck-hint">
-            <span className="deck-hint-item">
-              <ShieldCheck size={13} aria-hidden="true" />
-              规则 {enabledRuleCount}/5 开启
-            </span>
-            <span className="deck-hint-item">
-              <Video size={13} aria-hidden="true" />
-              分析 {config.general.analysisFps} FPS
-            </span>
-            <span className="deck-hint-item">
-              灵敏度：{SENSITIVITY_LABELS[config.general.sensitivity]}
-            </span>
+          <div className="deck-hints" aria-label="当前生效配置">
+            <span>规则 {enabledRuleCount}/5 开启</span>
+            <span>分析 {config.general.analysisFps} FPS</span>
+            <span>灵敏度 {SENSITIVITY_LABELS[config.general.sensitivity]}</span>
           </div>
 
           {isDemo ? (
@@ -666,7 +612,7 @@ export function LivePage({
                     data-testid={`demo-trigger-${trigger.type}`}
                     className={`demo-trigger sev-${trigger.severity}`}
                     onClick={() => onDemoEvent(trigger.type)}
-                    title={`立即生成一条「${ruleMeta(trigger.type).label}」模拟告警（${trigger.severity === 'high' ? '高' : trigger.severity === 'medium' ? '中' : '低'}优先级），用于验证横幅、声音与事件流程`}
+                    title={`立即生成一条「${ruleMeta(trigger.type).label}」模拟告警，用于验证横幅、声音与事件流程`}
                   >
                     <Icon size={13} aria-hidden="true" />
                     {trigger.label}
@@ -676,7 +622,7 @@ export function LivePage({
             </div>
           ) : null}
         </div>
-      </div>
+      </section>
 
       {(monitor.sourceError || monitor.detectError) && (
         <div className="live-notices">
@@ -711,14 +657,11 @@ export function LivePage({
         </div>
       )}
 
-      <div className="live-grid">
-        <section className="card stage-card" aria-label="实时画面">
+      <div className="live-layout">
+        <section className="live-stage" aria-label="实时画面">
           <header className="stage-head">
-            <div className="stage-head-left">
-              <span className="stage-title">
-                <MonitorPlay size={17} aria-hidden="true" />
-                实时画面
-              </span>
+            <div className="stage-head-main">
+              <h2 className="stage-title">实时画面</h2>
               {monitor.running ? (
                 <span className="live-indicator">
                   <span className="live-dot" aria-hidden="true" />
@@ -727,14 +670,41 @@ export function LivePage({
               ) : (
                 <span className="idle-indicator">未开始</span>
               )}
-              <span className="stage-chip">
-                <Video size={12} aria-hidden="true" />
-                {monitor.sourceLabel}
+              <span className="stage-chips">
+                <span className="stage-chip">{camera.name}</span>
+                <span className="stage-chip">{monitor.sourceLabel}</span>
+                <span className="stage-chip num">
+                  {monitor.frameSize.width} × {monitor.frameSize.height}
+                </span>
+                <span
+                  className="stage-chip"
+                  title="模型加载状态：首次检测成功后显示就绪"
+                >
+                  {monitor.running
+                    ? monitor.modelReady
+                      ? '模型就绪'
+                      : '模型加载中'
+                    : '模型待机'}
+                </span>
+                {monitor.running && monitor.latencyMs != null ? (
+                  <span
+                    className="stage-chip num"
+                    title={
+                      monitor.inferenceMs != null
+                        ? `端到端检测延迟 ${monitor.latencyMs} ms · 模型推理 ${monitor.inferenceMs} ms`
+                        : '端到端检测延迟'
+                    }
+                  >
+                    延迟 {monitor.latencyMs} ms
+                  </span>
+                ) : null}
+                {monitor.running ? (
+                  <span className="stage-chip num" title="实际分析帧率（按配置的分析帧率调度）">
+                    {monitor.fps > 0 ? `${monitor.fps.toFixed(1)} FPS` : '— FPS'}
+                  </span>
+                ) : null}
+                {editing ? <span className="stage-chip stage-chip-edit">检测已暂停</span> : null}
               </span>
-              <span className="stage-chip num">
-                {monitor.frameSize.width} × {monitor.frameSize.height}
-              </span>
-              {editing ? <span className="stage-chip chip-edit">检测已暂停</span> : null}
             </div>
             <div className="stage-head-actions">
               <button
@@ -772,7 +742,11 @@ export function LivePage({
                 title={fullscreen ? '退出全屏' : '全屏显示实时画面'}
                 aria-label={fullscreen ? '退出全屏' : '全屏显示实时画面'}
               >
-                {fullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                {fullscreen ? (
+                  <Minimize2 size={15} aria-hidden="true" />
+                ) : (
+                  <Maximize2 size={15} aria-hidden="true" />
+                )}
               </button>
             </div>
           </header>
@@ -842,32 +816,9 @@ export function LivePage({
                       title="选择视频源开始监测"
                       description={
                         <>
-                          当前源：<strong>{monitor.sourceLabel}</strong>。在控制台选择视频源后点击「开始监测」；
-                          {isDemo ? '演示模式可启动合成画面，无需摄像头。' : '数据仅保存在本机，不录制连续视频。'}
+                          当前源：<strong>{monitor.sourceLabel}</strong>。选定视频源后点击上方「开始监测」；
+                          {isDemo ? '演示模式可直接启动。' : '数据仅保存在本机，不录制连续视频。'}
                         </>
-                      }
-                      action={
-                        <div className="stage-cta">
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={handleEmptyCta}
-                            disabled={monitor.starting || editing}
-                            data-testid="empty-start"
-                          >
-                            <Play size={15} fill="currentColor" aria-hidden="true" />
-                            {emptyCtaLabel}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={monitor.starting || editing}
-                          >
-                            <Film size={15} aria-hidden="true" />
-                            选择本地视频
-                          </button>
-                        </div>
                       }
                     />
                   )}
@@ -913,7 +864,7 @@ export function LivePage({
                 <label className="zone-name-field">
                   <span className="field-label">区域名称</span>
                   <input
-                    className="input input-zone-name"
+                    className="input"
                     value={editName}
                     onChange={(event) => setEditName(event.target.value)}
                     placeholder="例如：配电柜前 / 举升机下方"
@@ -932,7 +883,7 @@ export function LivePage({
                   <MousePointer2 size={13} aria-hidden="true" />
                   {draftPoints.length < 3
                     ? '在画面上依次点击添加多边形顶点；至少 3 个顶点后可保存。'
-                    : '顶点已足够，可继续添加或点击「保存区域」。保存后立即生效并写回摄像头配置。'}
+                    : '顶点已足够，可继续添加或点击「保存区域」。保存后立即生效。'}
                   <span className="zone-edit-hint-muted"> Esc 取消 · Backspace 撤销上一点</span>
                 </span>
                 <div className="zone-edit-actions">
@@ -1005,47 +956,40 @@ export function LivePage({
                   车下作业区
                 </span>
               </div>
-              <span className="legend-hint">
-                无法判定不触发告警；事件需人工确认
-              </span>
+              <span className="legend-hint">无法判定不触发告警；疑似跌倒需人工确认。</span>
             </div>
           )}
         </section>
 
         <aside className="live-rail">
-          <section className="card rail-card overview-card">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon amber">
-                  <Clock3 size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">今日概览</h2>
-              </div>
-              <span className="card-head-note">仅统计本机当日事件</span>
-            </header>
+          <section className="overview-panel" aria-label="今日概览">
+            <div className="panel-head">
+              <h2>今日概览</h2>
+              <span className="panel-note">仅统计本机当日事件</span>
+            </div>
             <div className="rail-stats">
               <div className="rail-stat">
-                <span className={`rail-stat-value ${todayEvents.length ? 'amber' : ''}`}>
+                <span className={`rail-stat-value ${todayEvents.length ? 'is-accent' : ''}`}>
                   {todayEvents.length}
                 </span>
                 <span className="rail-stat-label">今日事件</span>
               </div>
               <div className="rail-stat">
-                <span className={`rail-stat-value ${todayOpen ? 'amber' : ''}`}>{todayOpen}</span>
+                <span className={`rail-stat-value ${todayOpen ? 'is-warn' : ''}`}>{todayOpen}</span>
                 <span className="rail-stat-label">待处理</span>
               </div>
               <div className="rail-stat">
-                <span className={`rail-stat-value ${todayHigh ? 'red' : ''}`}>{todayHigh}</span>
+                <span className={`rail-stat-value ${todayHigh ? 'is-danger' : ''}`}>{todayHigh}</span>
                 <span className="rail-stat-label">高优先级</span>
               </div>
               <div className="rail-stat">
-                <span className={`rail-stat-value ${todayConfirmed ? 'green' : ''}`}>
+                <span className={`rail-stat-value ${todayConfirmed ? 'is-ok' : ''}`}>
                   {todayConfirmed}
                 </span>
                 <span className="rail-stat-label">已确认</span>
               </div>
             </div>
-            <div className="rail-type-strip">
+            <div className="rail-types">
               {RULE_KEYS.map((key) => {
                 const Icon = RULE_ICON[key];
                 return (
@@ -1059,150 +1003,140 @@ export function LivePage({
             </div>
           </section>
 
-          <section className="card rail-card zones-card">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon cyan">
-                  <Layers size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">区域</h2>
-                <span className="count-plain">{camera.zones.length}</span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-xs btn-outline"
-                onClick={editing ? closeEditor : openEditor}
-                disabled={!editing && !monitor.running}
-                title={!editing && !monitor.running ? '启动视频源后可编辑区域' : undefined}
-              >
-                {editing ? <X size={12} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
-                {editing ? '退出编辑' : '添加区域'}
-              </button>
-            </header>
-            {camera.zones.length === 0 ? (
-              <EmptyState
-                compact
-                icon={MapPin}
-                title="尚未划定区域"
-                description="启动画面后点击「编辑区域」，在画面上圈出禁区或车下作业区。"
-              />
-            ) : (
-              <ul className="zone-list">
-                {camera.zones.map((zone) => {
-                  const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
-                  return (
-                    <li key={zone.id} className={`zone-row zone-row-${zone.kind} ${zone.enabled ? '' : 'is-off'}`}>
-                      <span className={`zone-kind-icon zone-kind-${zone.kind}`} aria-hidden="true">
-                        <Icon size={15} />
-                      </span>
-                      <span className="zone-row-main">
-                        <span className="zone-row-name" title={zone.name}>
-                          {zone.name}
-                        </span>
-                        <span className="zone-row-meta">
-                          <ZoneKindBadge kind={zone.kind} />
-                          <span className={`zone-state ${zone.enabled ? 'on' : 'off'}`}>
-                            {zone.enabled ? '已启用' : '已停用'}
-                          </span>
-                          <span className="zone-point-count">{zone.points.length} 点</span>
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        className="icon-btn danger"
-                        onClick={() => setPendingDelete(zone)}
-                        aria-label={`删除区域 ${zone.name}`}
-                        title={`删除区域「${zone.name}」`}
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className="rail-note">
-              禁区触发闯入告警；车下作业区会抑制「疑似跌倒」告警。区域随配置保存在当前摄像头。
-            </p>
-          </section>
-
-          <section className="card rail-card recent-card">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon red">
-                  <History size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">最近事件</h2>
-              </div>
-              <button type="button" className="link-btn" onClick={() => navigate('events')}>
-                查看全部
-              </button>
-            </header>
-            {eventsLoading && recentEvents.length === 0 ? (
-              <div className="rail-loading">
-                <Spinner size={16} />
-                正在读取事件…
-              </div>
-            ) : eventsError && recentEvents.length === 0 ? (
-              <div className="rail-error">
-                <TriangleAlert size={15} aria-hidden="true" />
-                <span>事件读取失败</span>
-                <button type="button" className="btn btn-xs btn-outline" onClick={onRefreshEvents}>
-                  重试
+          <div className="rail-stack">
+            <section className="rail-section" aria-label="区域">
+              <div className="rail-head">
+                <h2>
+                  区域 <span className="head-count">{camera.zones.length}</span>
+                </h2>
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={editing ? closeEditor : openEditor}
+                  disabled={!editing && !monitor.running}
+                  title={!editing && !monitor.running ? '启动视频源后可编辑区域' : undefined}
+                >
+                  {editing ? <X size={12} aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />}
+                  {editing ? '退出编辑' : '添加区域'}
                 </button>
               </div>
-            ) : recentEvents.length === 0 ? (
-              <EmptyState
-                compact
-                icon={History}
-                title="暂无事件"
-                description="启动监测后，触发规则的事件会在这里和事件中心出现。"
-              />
-            ) : (
-              <ul className="rail-events">
-                {recentEvents.map((event) => {
-                  const RuleIcon = RULE_ICON[event.type] ?? BellRing;
-                  return (
-                    <li key={event.id}>
-                      <button
-                        type="button"
-                        className="rail-event"
-                        onClick={() => navigate('events')}
-                        title={`${event.title} · ${formatShortDateTime(event.triggeredAt)}`}
+              {camera.zones.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={MapPin}
+                  title="尚未划定区域"
+                  description="启动画面后点击「添加区域」，在画面上圈出禁区或车下作业区。"
+                />
+              ) : (
+                <ul className="zone-list">
+                  {camera.zones.map((zone) => {
+                    const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
+                    return (
+                      <li
+                        key={zone.id}
+                        className={`zone-row zone-row-${zone.kind} ${zone.enabled ? '' : 'is-off'}`}
                       >
-                        {event.snapshotDataUrl ? (
-                          <img
-                            className="rail-event-thumb"
-                            src={event.snapshotDataUrl}
-                            alt=""
-                            draggable={false}
-                          />
-                        ) : (
-                          <span className={`rail-event-thumb placeholder sev-${event.severity}`}>
-                            <ImageOff size={14} aria-hidden="true" />
-                            <RuleIcon size={14} aria-hidden="true" />
+                        <span className={`zone-kind-icon zone-kind-${zone.kind}`} aria-hidden="true">
+                          <Icon size={15} />
+                        </span>
+                        <span className="zone-row-main">
+                          <span className="zone-row-name" title={zone.name}>
+                            {zone.name}
                           </span>
-                        )}
-                        <span className="rail-event-main">
-                          <span className="rail-event-title">{event.title}</span>
-                          <span className="rail-event-meta">
-                            {formatShortDateTime(event.triggeredAt)} · 人员 #{event.trackId}
+                          <span className="zone-row-meta">
+                            <ZoneKindBadge kind={zone.kind} />
+                            <span className={`zone-state ${zone.enabled ? 'on' : 'off'}`}>
+                              {zone.enabled ? '已启用' : '已停用'}
+                            </span>
+                            <span>{zone.points.length} 点</span>
                           </span>
                         </span>
-                        <ReviewBadge status={event.reviewStatus} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {recentAlertEvent ? (
-              <div className="rail-hint">
-                <BellRing size={12} aria-hidden="true" />
-                最新告警：{recentAlertEvent.title}
+                        <button
+                          type="button"
+                          className="icon-btn danger"
+                          onClick={() => setPendingDelete(zone)}
+                          aria-label={`删除区域 ${zone.name}`}
+                          title={`删除区域「${zone.name}」`}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="rail-note">
+                禁区触发闯入告警；车下作业区会抑制「疑似跌倒」告警。区域随配置保存在当前摄像头。
+              </p>
+            </section>
+
+            <section className="rail-section" aria-label="最近事件">
+              <div className="rail-head">
+                <h2>最近事件</h2>
+                <button type="button" className="link-btn" onClick={() => navigate('events')}>
+                  查看全部
+                </button>
               </div>
-            ) : null}
-          </section>
+              {eventsLoading && recentEvents.length === 0 ? (
+                <div className="loading-row">
+                  <Spinner size={16} />
+                  正在读取事件…
+                </div>
+              ) : eventsError && recentEvents.length === 0 ? (
+                <div className="rail-error">
+                  <TriangleAlert size={15} aria-hidden="true" />
+                  <span>事件读取失败</span>
+                  <button type="button" className="link-btn" onClick={onRefreshEvents}>
+                    重试
+                  </button>
+                </div>
+              ) : recentEvents.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={History}
+                  title="暂无事件"
+                  description="启动监测后，触发规则的事件会出现在这里和事件中心。"
+                />
+              ) : (
+                <ul className="rail-events">
+                  {recentEvents.map((event) => {
+                    const RuleIcon = RULE_ICON[event.type] ?? BellRing;
+                    return (
+                      <li key={event.id}>
+                        <button
+                          type="button"
+                          className="rail-event"
+                          onClick={() => navigate('events')}
+                          title={`${event.title} · ${formatShortDateTime(event.triggeredAt)}`}
+                        >
+                          {event.snapshotDataUrl ? (
+                            <img
+                              className="rail-event-thumb"
+                              src={event.snapshotDataUrl}
+                              alt=""
+                              draggable={false}
+                            />
+                          ) : (
+                            <span className={`rail-event-thumb placeholder sev-${event.severity}`}>
+                              <ImageOff size={14} aria-hidden="true" />
+                              <RuleIcon size={14} aria-hidden="true" />
+                            </span>
+                          )}
+                          <span className="rail-event-main">
+                            <span className="rail-event-title">{event.title}</span>
+                            <span className="rail-event-meta">
+                              {formatShortDateTime(event.triggeredAt)} · 人员 #{event.trackId}
+                            </span>
+                          </span>
+                          <ReviewBadge status={event.reviewStatus} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
         </aside>
       </div>
 

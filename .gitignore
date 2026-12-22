@@ -12,3 +12,6 @@ playwright-report/
 
 core
 core.*
+
+# local design tooling
+.taste-skill/

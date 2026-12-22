@@ -36,7 +36,6 @@ import {
   RULE_ICON,
   SeverityBadge,
   Spinner,
-  StatTile,
 } from '../components/ui';
 import {
   buildEventsCsv,
@@ -255,9 +254,8 @@ export function EventsPage({
   return (
     <div className="page events-page" data-testid="page-events">
       <PageHeader
-        eyebrow="EVENT EVIDENCE · 02"
         title="事件中心"
-        description="本地留证 · 人工复核 · CSV 导出。每条事件仅保留触发时刻的一帧快照，不保存连续录像。"
+        description="查看、核对并标记每条告警。事件只保留触发时刻的快照和必要的检测信息，不做连续录像。"
         actions={
           <>
             <button
@@ -297,9 +295,12 @@ export function EventsPage({
       />
 
       {isDemo ? (
-        <div className="page-note">
+        <div className="mode-note">
           <TriangleAlert size={14} aria-hidden="true" />
-          演示模式：以下事件为模拟生成，仅保存在当前页面内存中，刷新页面后清空；CSV 导出会触发浏览器下载。
+          <span>
+            <strong>演示模式</strong>：以下事件为模拟生成，仅保存在当前页面内存中，刷新后清空；CSV
+            导出会触发浏览器下载。
+          </span>
         </div>
       ) : null}
 
@@ -317,44 +318,32 @@ export function EventsPage({
         </InlineNotice>
       ) : null}
 
-      <div className="event-stats">
-        <StatTile
-          label="今日事件"
-          value={todayCount}
-          icon={Clock3}
-          tone="amber"
-          hint="触发时间在今天的全部事件"
-        />
-        <StatTile
-          label="待处理"
-          value={openCount}
-          icon={CircleAlert}
-          tone="red"
-          hint="尚未人工确认或标记误报的事件"
-        />
-        <StatTile
-          label="已确认"
-          value={confirmedCount}
-          icon={CircleCheck}
-          tone="green"
-          hint="已人工确认为真实事件"
-        />
-        <StatTile
-          label="已标记误报"
-          value={falsePositiveCount}
-          icon={CircleX}
-          tone="gray"
-          hint="已人工标记为误报的事件"
-        />
+      <div className="events-summary" aria-label="事件统计">
+        <div className="summary-item">
+          <span className="summary-label">今日事件</span>
+          <span className="summary-value num">{todayCount}</span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">待处理</span>
+          <span className="summary-value num">{openCount}</span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">已确认</span>
+          <span className="summary-value num">{confirmedCount}</span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">已标记误报</span>
+          <span className="summary-value num">{falsePositiveCount}</span>
+        </div>
       </div>
 
-      <div className="event-filters card">
+      <div className="filter-bar">
         <div className="filter-row">
           <span className="filter-label">类型</span>
-          <div className="filter-chips" role="group" aria-label="按事件类型筛选">
+          <div className="filter-set" role="group" aria-label="按事件类型筛选">
             <button
               type="button"
-              className={`filter-chip ${typeFilter === 'all' ? 'is-active' : ''}`}
+              className={`filter-tab ${typeFilter === 'all' ? 'is-active' : ''}`}
               aria-pressed={typeFilter === 'all'}
               onClick={() => setTypeFilter('all')}
             >
@@ -367,7 +356,7 @@ export function EventsPage({
                 <button
                   key={key}
                   type="button"
-                  className={`filter-chip ${typeFilter === key ? 'is-active' : ''}`}
+                  className={`filter-tab ${typeFilter === key ? 'is-active' : ''}`}
                   aria-pressed={typeFilter === key}
                   onClick={() => setTypeFilter(key)}
                   title={RULE_META[key].label}
@@ -382,14 +371,14 @@ export function EventsPage({
         </div>
         <div className="filter-row">
           <span className="filter-label">状态</span>
-          <div className="filter-chips" role="group" aria-label="按复核状态筛选">
+          <div className="filter-set" role="group" aria-label="按复核状态筛选">
             {STATUS_FILTERS.map((item) => {
               const Icon = item.icon;
               return (
                 <button
                   key={item.value}
                   type="button"
-                  className={`filter-chip ${statusFilter === item.value ? 'is-active' : ''}`}
+                  className={`filter-tab ${statusFilter === item.value ? 'is-active' : ''}`}
                   aria-pressed={statusFilter === item.value}
                   onClick={() => setStatusFilter(item.value)}
                 >
@@ -408,22 +397,18 @@ export function EventsPage({
         </div>
       </div>
 
-      <div className="events-grid">
-        <section className="card event-list-card" aria-label="事件列表">
-          <header className="card-head">
-            <div className="card-head-title">
-              <span className="card-icon amber">
-                <History size={15} aria-hidden="true" />
-              </span>
-              <h2 className="card-title">事件列表</h2>
-              <span className="count-plain">{filtered.length}</span>
-            </div>
-            <span className="card-head-note">按触发时间倒序</span>
+      <div className="events-workspace">
+        <section className="event-queue" aria-label="事件列表">
+          <header className="queue-head">
+            <h2>
+              事件列表 <span className="head-count">{filtered.length}</span>
+            </h2>
+            <span>按触发时间倒序</span>
           </header>
 
           {loading && sorted.length === 0 ? (
-            <div className="list-loading">
-              <Spinner size={22} />
+            <div className="loading-row">
+              <Spinner size={18} />
               <span>正在读取本地事件…</span>
             </div>
           ) : sorted.length === 0 ? (
@@ -432,8 +417,8 @@ export function EventsPage({
               title={error ? '事件读取失败' : '还没有事件'}
               description={
                 error
-                  ? '请检查主进程/事件存储是否正常，然后点击重试。'
-                  : '启动实时监控后，触发规则并达到确认时长的事件会自动保存在本机，并附带一帧事件快照。'
+                  ? '请检查主进程与事件存储，然后点击重试。'
+                  : '启动实时监控后，触发规则并达到确认时长的事件会保存在本机，并附带一帧事件快照。'
               }
               action={
                 error ? (
@@ -457,7 +442,7 @@ export function EventsPage({
             <EmptyState
               icon={History}
               title="没有符合筛选条件的事件"
-              description="可以调整类型或状态筛选，查看其他事件。"
+              description="调整类型或状态筛选，查看其他事件。"
               action={
                 <button type="button" className="btn btn-outline" onClick={resetFilters}>
                   重置筛选
@@ -479,7 +464,7 @@ export function EventsPage({
                     onClick={() => setSelectedId(event.id)}
                     data-testid={`event-row-${event.id}`}
                   >
-                    <span className="event-thumb">
+                    <span className="event-row-thumb">
                       {event.snapshotDataUrl ? (
                         <img src={event.snapshotDataUrl} alt="" draggable={false} />
                       ) : (
@@ -488,29 +473,27 @@ export function EventsPage({
                         </span>
                       )}
                     </span>
-                    <span className="event-row-main">
+                    <span className="event-row-body">
                       <span className="event-row-top">
                         <span className="event-row-title">{eventTitle(event)}</span>
                         <SeverityBadge severity={event.severity} short />
                       </span>
                       <span className="event-row-meta">
                         <span>
-                          <Clock3 size={12} aria-hidden="true" />
+                          <Clock3 size={11} aria-hidden="true" />
                           {formatShortDateTime(event.triggeredAt)}
                         </span>
-                        <span className="ellipsis">
-                          <Camera size={12} aria-hidden="true" />
+                        <span>
+                          <UserRound size={11} aria-hidden="true" />#{event.trackId}
+                        </span>
+                        <span className="event-row-camera">
+                          <Camera size={11} aria-hidden="true" />
                           {event.cameraName || event.cameraId}
                         </span>
-                        <span>
-                          <UserRound size={12} aria-hidden="true" />
-                          #{event.trackId}
-                        </span>
                       </span>
-                      <span className="event-row-desc">{eventMessage(event)}</span>
-                    </span>
-                    <span className="event-row-side">
-                      <ReviewBadge status={event.reviewStatus} />
+                      <span className="event-row-state">
+                        <ReviewBadge status={event.reviewStatus} />
+                      </span>
                     </span>
                   </button>
                 );
@@ -519,20 +502,20 @@ export function EventsPage({
           )}
         </section>
 
-        <section className="card event-detail-card" aria-label="事件详情">
+        <section className="event-case" aria-label="事件详情">
           {!selected ? (
             <EmptyState
               icon={ImageOff}
               title={sorted.length === 0 ? '暂无可查看的事件' : '选择一条事件查看详情'}
               description={
                 sorted.length === 0
-                  ? '事件生成后，可在此查看大图快照、事件信息并进行确认或标记误报。'
-                  : '点击左侧列表中的事件，查看大图快照与完整元数据；确认或标记误报后会立即写回事件库。'
+                  ? '事件生成后，可在这里查看快照、核对信息并确认或标记误报。'
+                  : '点击左侧列表中的事件，查看快照与完整信息。'
               }
             />
           ) : (
-            <div className="event-detail">
-              <div className="event-detail-media">
+            <article className="event-case-inner">
+              <div className="case-media">
                 {selected.snapshotDataUrl ? (
                   <img
                     src={selected.snapshotDataUrl}
@@ -540,170 +523,176 @@ export function EventsPage({
                     draggable={false}
                   />
                 ) : (
-                  <div className="event-detail-noimg">
-                    <ImageOff size={28} aria-hidden="true" />
+                  <div className="case-noimg">
+                    <ImageOff size={26} aria-hidden="true" />
                     <span>该事件没有可用快照</span>
                   </div>
                 )}
-                <div className="event-detail-badges">
-                  <SeverityBadge severity={selected.severity} />
-                  <ReviewBadge status={selected.reviewStatus} />
-                </div>
-                <div className="event-detail-rule">
+                <div className="case-media-caption">
                   <SelectedRuleIcon size={14} aria-hidden="true" />
                   {ruleMeta(selected.type).label} · 人员 #{selected.trackId}
                 </div>
               </div>
 
-              <div className="event-detail-head">
-                <h3 className="event-detail-title">{eventTitle(selected)}</h3>
-                <p className="event-detail-message">{eventMessage(selected)}</p>
-                {selected.detail ? <p className="event-detail-desc">{selected.detail}</p> : null}
-              </div>
-
-              <dl className="detail-grid">
-                <div>
-                  <dt>触发时间</dt>
-                  <dd className="num">{formatDateTime(selected.triggeredAt)}</dd>
-                </div>
-                <div>
-                  <dt>开始时间</dt>
-                  <dd className="num">{formatDateTime(selected.startedAt)}</dd>
-                </div>
-                <div>
-                  <dt>摄像头</dt>
-                  <dd>
-                    {selected.cameraName || selected.cameraId}
-                    {selected.cameraId ? <span className="muted-inline"> · {selected.cameraId}</span> : null}
-                  </dd>
-                </div>
-                <div>
-                  <dt>置信度</dt>
-                  <dd className="num">{confidenceText}</dd>
-                </div>
-                <div>
-                  <dt>所属区域</dt>
-                  <dd>{zoneName}</dd>
-                </div>
-                <div>
-                  <dt>快照文件</dt>
-                  <dd className="mono small">{selected.snapshotFile || '—（快照随事件保存在本机）'}</dd>
-                </div>
-              </dl>
-
-              <div className="detail-review">
-                <div className="detail-review-head">
-                  <label className="field-label" htmlFor="review-note">
-                    复核备注
-                  </label>
-                  <span className="char-count">{note.length}/300</span>
-                </div>
-                <textarea
-                  id="review-note"
-                  data-testid="event-note"
-                  className="textarea"
-                  rows={2}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value.slice(0, 300))}
-                  placeholder="填写现场核实情况（可选）：已提醒当事人、误报原因、处置结果等"
-                  disabled={reviewBusy !== null}
-                />
-                <div className="detail-review-actions">
-                  <button
-                    type="button"
-                    data-testid="event-confirm"
-                    className="btn btn-sm btn-primary"
-                    onClick={() => void handleReview('confirmed', 'confirmed')}
-                    disabled={
-                      reviewButtonsDisabled ||
-                      (selected.reviewStatus === 'confirmed' && !noteDirty)
-                    }
-                    title={
-                      selected.reviewStatus === 'confirmed' && !noteDirty
-                        ? '事件已确认'
-                        : '确认为真实事件并保存备注'
-                    }
-                  >
-                    {reviewBusy === 'confirmed' ? (
-                      <Spinner size={14} />
-                    ) : (
-                      <Check size={14} aria-hidden="true" />
-                    )}
-                    确认事件
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="event-false-positive"
-                    className="btn btn-sm btn-amber-soft"
-                    onClick={() => void handleReview('false_positive', 'false_positive')}
-                    disabled={
-                      reviewButtonsDisabled ||
-                      (selected.reviewStatus === 'false_positive' && !noteDirty)
-                    }
-                    title={
-                      selected.reviewStatus === 'false_positive' && !noteDirty
-                        ? '事件已标记误报'
-                        : '标记为误报并保存备注'
-                    }
-                  >
-                    {reviewBusy === 'false_positive' ? (
-                      <Spinner size={14} />
-                    ) : (
-                      <Flag size={14} aria-hidden="true" />
-                    )}
-                    标记误报
-                  </button>
-                  {selected.reviewStatus !== 'open' ? (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => void handleReview('open', 'open')}
-                      disabled={reviewButtonsDisabled}
-                      title="恢复为待处理"
-                    >
-                      {reviewBusy === 'open' ? (
-                        <Spinner size={14} />
-                      ) : (
-                        <RotateCcw size={14} aria-hidden="true" />
-                      )}
-                      恢复待处理
-                    </button>
-                  ) : null}
-                  {noteDirty ? (
-                    <button
-                      type="button"
-                      data-testid="event-save-note"
-                      className="btn btn-sm btn-outline"
-                      onClick={() => void handleSaveNote()}
-                      disabled={reviewButtonsDisabled}
-                      title="仅保存复核备注，不改变状态"
-                    >
-                      {reviewBusy === 'note' ? (
-                        <Spinner size={14} />
-                      ) : (
-                        <Save size={14} aria-hidden="true" />
-                      )}
-                      保存备注
-                    </button>
-                  ) : null}
-                  <span className="review-current">
-                    当前状态
+              <div className="case-body">
+                <div className="case-title-row">
+                  <h2 className="case-title">{eventTitle(selected)}</h2>
+                  <div className="case-flags">
+                    <SeverityBadge severity={selected.severity} />
                     <ReviewBadge status={selected.reviewStatus} />
-                  </span>
+                  </div>
                 </div>
-                <p className="review-hint">
-                  <TriangleAlert size={12} aria-hidden="true" />
-                  系统仅做检测、提醒与留证，不自动处罚；请由现场人员核实后确认或标记误报。
-                </p>
+                <p className="case-message">{eventMessage(selected)}</p>
+                {selected.detail ? <p className="case-detail">{selected.detail}</p> : null}
+
+                <dl className="case-meta">
+                  <div>
+                    <dt>触发时间</dt>
+                    <dd className="num">{formatDateTime(selected.triggeredAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>开始时间</dt>
+                    <dd className="num">{formatDateTime(selected.startedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>摄像头</dt>
+                    <dd>
+                      {selected.cameraName || selected.cameraId}
+                      {selected.cameraId ? (
+                        <span className="case-id"> · {selected.cameraId}</span>
+                      ) : null}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>置信度</dt>
+                    <dd className="num">{confidenceText}</dd>
+                  </div>
+                  <div>
+                    <dt>所属区域</dt>
+                    <dd>{zoneName}</dd>
+                  </div>
+                  <div>
+                    <dt>快照文件</dt>
+                    <dd className="mono">{selected.snapshotFile || '—（随事件保存在本机）'}</dd>
+                  </div>
+                </dl>
+
+                <div className="case-review">
+                  <div className="review-head">
+                    <label className="field-label" htmlFor="review-note">
+                      复核备注
+                    </label>
+                    <span className="char-count">{note.length}/300</span>
+                  </div>
+                  <textarea
+                    id="review-note"
+                    data-testid="event-note"
+                    className="textarea"
+                    rows={3}
+                    value={note}
+                    onChange={(event) => setNote(event.target.value.slice(0, 300))}
+                    placeholder="填写现场核实情况（可选）：已提醒当事人、误报原因、处置结果等"
+                    disabled={reviewBusy !== null}
+                  />
+                  <div className="review-actions">
+                    <button
+                      type="button"
+                      data-testid="event-confirm"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => void handleReview('confirmed', 'confirmed')}
+                      disabled={
+                        reviewButtonsDisabled ||
+                        (selected.reviewStatus === 'confirmed' && !noteDirty)
+                      }
+                      title={
+                        selected.reviewStatus === 'confirmed' && !noteDirty
+                          ? '事件已确认'
+                          : '确认为真实事件并保存备注'
+                      }
+                    >
+                      {reviewBusy === 'confirmed' ? (
+                        <Spinner size={14} />
+                      ) : (
+                        <Check size={14} aria-hidden="true" />
+                      )}
+                      确认事件
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="event-false-positive"
+                      className="btn btn-sm btn-outline"
+                      onClick={() => void handleReview('false_positive', 'false_positive')}
+                      disabled={
+                        reviewButtonsDisabled ||
+                        (selected.reviewStatus === 'false_positive' && !noteDirty)
+                      }
+                      title={
+                        selected.reviewStatus === 'false_positive' && !noteDirty
+                          ? '事件已标记误报'
+                          : '标记为误报并保存备注'
+                      }
+                    >
+                      {reviewBusy === 'false_positive' ? (
+                        <Spinner size={14} />
+                      ) : (
+                        <Flag size={14} aria-hidden="true" />
+                      )}
+                      标记误报
+                    </button>
+                    {selected.reviewStatus !== 'open' ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => void handleReview('open', 'open')}
+                        disabled={reviewButtonsDisabled}
+                        title="恢复为待处理"
+                      >
+                        {reviewBusy === 'open' ? (
+                          <Spinner size={14} />
+                        ) : (
+                          <RotateCcw size={14} aria-hidden="true" />
+                        )}
+                        恢复待处理
+                      </button>
+                    ) : null}
+                    {noteDirty ? (
+                      <button
+                        type="button"
+                        data-testid="event-save-note"
+                        className="btn btn-sm btn-outline"
+                        onClick={() => void handleSaveNote()}
+                        disabled={reviewButtonsDisabled}
+                        title="仅保存复核备注，不改变状态"
+                      >
+                        {reviewBusy === 'note' ? (
+                          <Spinner size={14} />
+                        ) : (
+                          <Save size={14} aria-hidden="true" />
+                        )}
+                        保存备注
+                      </button>
+                    ) : null}
+                    <span className="review-current">
+                      当前状态
+                      <ReviewBadge status={selected.reviewStatus} />
+                    </span>
+                  </div>
+                  <p className="review-hint">
+                    <TriangleAlert size={12} aria-hidden="true" />
+                    系统只做检测、提醒与留证，不自动处罚；请由现场人员核实后确认或标记误报。
+                  </p>
+                </div>
               </div>
-            </div>
+            </article>
           )}
         </section>
       </div>
 
       <div className="events-footnote">
         <Download size={13} aria-hidden="true" />
-        CSV 导出包含：事件 ID、触发/开始时间、摄像头、规则类型、严重级别、复核状态、标题与提醒内容、人员编号、置信度、所属区域、复核备注与快照文件路径（不含快照二进制；演示模式不含真实文件路径）。
+        <span>
+          CSV 导出包含事件 ID、触发与开始时间、摄像头、规则类型、严重级别、复核状态、提醒内容、人员编号、置信度、所属区域、复核备注与快照路径；不包含快照二进制。
+        </span>
       </div>
 
       <ConfirmDialog
@@ -726,4 +715,3 @@ export function EventsPage({
     </div>
   );
 }
-

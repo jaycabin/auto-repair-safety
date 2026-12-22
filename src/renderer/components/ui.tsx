@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
-  Bell,
   CircleAlert,
   CircleCheck,
   CircleX,
@@ -11,7 +10,6 @@ import {
   MapPin,
   PersonStanding,
   Shirt,
-  Siren,
   Smartphone,
   TriangleAlert,
   Wrench,
@@ -28,8 +26,6 @@ import {
   ruleMeta,
 } from '../lib/format';
 
-export type Tone = 'neutral' | 'amber' | 'cyan' | 'red' | 'green' | 'gray' | 'blue';
-
 export const RULE_ICON: Record<RuleKey, LucideIcon> = {
   helmet: HardHat,
   vest: Shirt,
@@ -38,38 +34,17 @@ export const RULE_ICON: Record<RuleKey, LucideIcon> = {
   zone: MapPin,
 };
 
-export const SEVERITY_ICON: Record<Severity, LucideIcon> = {
-  high: Siren,
-  medium: TriangleAlert,
-  low: Bell,
-};
-
-export const SEVERITY_TONE: Record<Severity, Tone> = {
+const SEVERITY_TONE: Record<Severity, string> = {
   high: 'red',
   medium: 'amber',
-  low: 'cyan',
+  low: 'blue',
 };
 
-export function Badge({
-  tone = 'neutral',
-  icon: Icon,
-  children,
-  title,
-  className = '',
-}: {
-  tone?: Tone;
-  icon?: LucideIcon;
-  children: ReactNode;
-  title?: string;
-  className?: string;
-}) {
-  return (
-    <span className={`badge badge-${tone} ${className}`.trim()} title={title}>
-      {Icon ? <Icon size={12} strokeWidth={2.2} aria-hidden="true" /> : null}
-      <span>{children}</span>
-    </span>
-  );
-}
+const REVIEW_TONE: Record<ReviewStatus, string> = {
+  open: 'amber',
+  confirmed: 'green',
+  false_positive: 'gray',
+};
 
 export function SeverityBadge({
   severity,
@@ -80,41 +55,33 @@ export function SeverityBadge({
   short?: boolean;
   className?: string;
 }) {
-  const Icon = SEVERITY_ICON[severity] ?? TriangleAlert;
   return (
-    <Badge tone={SEVERITY_TONE[severity] ?? 'neutral'} icon={Icon} className={className}>
-      {short ? `${SEVERITY_SHORT[severity]}优先级` : SEVERITY_LABEL[severity]}
-    </Badge>
+    <span
+      className={`status tone-${SEVERITY_TONE[severity] ?? 'gray'} ${className}`.trim()}
+      title={SEVERITY_LABEL[severity]}
+    >
+      <span className="status-dot" aria-hidden="true" />
+      {short ? SEVERITY_SHORT[severity] : SEVERITY_LABEL[severity]}
+    </span>
   );
 }
 
 export function ReviewBadge({ status, className = '' }: { status: ReviewStatus; className?: string }) {
-  const tone: Tone =
-    status === 'confirmed' ? 'green' : status === 'false_positive' ? 'gray' : 'amber';
-  const Icon = status === 'confirmed' ? CircleCheck : status === 'false_positive' ? CircleX : CircleAlert;
   return (
-    <Badge tone={tone} icon={Icon} className={className}>
+    <span className={`status tone-${REVIEW_TONE[status]} ${className}`.trim()}>
+      <span className="status-dot" aria-hidden="true" />
       {REVIEW_LABEL[status]}
-    </Badge>
+    </span>
   );
 }
 
 export function ZoneKindBadge({ kind, className = '' }: { kind: ZoneKind; className?: string }) {
   const Icon = kind === 'undercar' ? Wrench : MapPin;
-  const tone: Tone = kind === 'undercar' ? 'cyan' : 'red';
   return (
-    <Badge tone={tone} icon={Icon} className={className}>
+    <span className={`status tone-${kind === 'undercar' ? 'blue' : 'red'} ${className}`.trim()}>
+      <Icon size={12} strokeWidth={1.9} aria-hidden="true" />
       {ZONE_KIND_LABEL[kind]}
-    </Badge>
-  );
-}
-
-export function RuleTypeBadge({ type, className = '' }: { type: RuleKey; className?: string }) {
-  const Icon = RULE_ICON[type] ?? MapPin;
-  return (
-    <Badge tone="neutral" icon={Icon} className={className}>
-      {ruleMeta(type).shortLabel}
-    </Badge>
+    </span>
   );
 }
 
@@ -171,28 +138,22 @@ export function Spinner({ size = 18, className = '' }: { size?: number; classNam
 }
 
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
 }: {
-  eyebrow: string;
   title: string;
-  description?: string;
+  description?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <div className="page-header">
-      <div className="page-header-main">
-        <div className="eyebrow">
-          <span className="eyebrow-mark" aria-hidden="true" />
-          {eyebrow}
-        </div>
+    <header className="page-head">
+      <div className="page-head-copy">
         <h1 className="page-title">{title}</h1>
         {description ? <p className="page-desc">{description}</p> : null}
       </div>
-      {actions ? <div className="page-header-actions">{actions}</div> : null}
-    </div>
+      {actions ? <div className="page-actions">{actions}</div> : null}
+    </header>
   );
 }
 
@@ -210,9 +171,9 @@ export function EmptyState({
   compact?: boolean;
 }) {
   return (
-    <div className={`empty-state ${compact ? 'is-compact' : ''}`.trim()}>
+    <div className={`empty ${compact ? 'is-compact' : ''}`.trim()}>
       <div className="empty-icon" aria-hidden="true">
-        <Icon size={compact ? 20 : 28} strokeWidth={1.7} />
+        <Icon size={compact ? 18 : 24} strokeWidth={1.6} />
       </div>
       <div className="empty-title">{title}</div>
       {description ? <div className="empty-desc">{description}</div> : null}
@@ -232,9 +193,10 @@ export function InlineNotice({
   action?: ReactNode;
   onClose?: () => void;
 }) {
-  const Icon = tone === 'error' || tone === 'warning' ? TriangleAlert : tone === 'success' ? CircleCheck : Info;
+  const Icon =
+    tone === 'error' || tone === 'warning' ? TriangleAlert : tone === 'success' ? CircleCheck : Info;
   return (
-    <div className={`inline-notice notice-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+    <div className={`notice notice-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
       <Icon size={15} aria-hidden="true" />
       <div className="inline-notice-body">{children}</div>
       {action ? <div className="inline-notice-action">{action}</div> : null}
@@ -247,43 +209,13 @@ export function InlineNotice({
   );
 }
 
-export function StatTile({
-  label,
-  value,
-  icon: Icon,
-  tone = 'neutral',
-  hint,
-}: {
-  label: string;
-  value: ReactNode;
-  icon: LucideIcon;
-  tone?: Tone;
-  hint?: string;
-}) {
-  return (
-    <div className={`stat-tile stat-${tone}`} title={hint}>
-      <div className="stat-icon" aria-hidden="true">
-        <Icon size={17} />
-      </div>
-      <div className="stat-body">
-        <div className="stat-value">{value}</div>
-        <div className="stat-label">{label}</div>
-      </div>
-    </div>
-  );
-}
-
-export function RulePill({ type, title }: { type: RuleKey; title?: string }) {
-  const meta = ruleMeta(type);
-  const Icon = RULE_ICON[type] ?? MapPin;
-  return (
-    <span className="rule-pill" title={title ?? meta.label}>
-      <Icon size={13} aria-hidden="true" />
-      {meta.shortLabel}
-    </span>
-  );
-}
-
 export function eventSummary(event: EventRecord): { title: string; message: string } {
   return { title: eventTitle(event), message: eventMessage(event) };
 }
+
+/* Shared helper for rule meta lookup in pages. */
+export function ruleLabel(type: RuleKey): string {
+  return ruleMeta(type).label;
+}
+
+export { CircleAlert };

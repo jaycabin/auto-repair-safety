@@ -20,7 +20,6 @@ import { APP_NAME, APP_VERSION } from '../../shared/defaults';
 import type { AppInfo, AutoRepairApi, GeneralSettings } from '../../shared/types';
 import type { ToastKind } from '../appTypes';
 import {
-  Badge,
   InlineNotice,
   PageHeader,
   Spinner,
@@ -152,35 +151,31 @@ export function SettingsPage({
   return (
     <div className="page settings-page" data-testid="page-settings">
       <PageHeader
-        eyebrow="SYSTEM & ABOUT · 04"
         title="系统设置"
-        description="提醒方式、本地数据目录、模型来源与许可，以及使用边界与免责声明。"
+        description="提醒方式、本机数据、模型来源与使用边界。"
         actions={
-          <span className="version-chip">
-            <BadgeCheck size={14} aria-hidden="true" />
+          <span className="version-label">
+            <BadgeCheck size={15} aria-hidden="true" />
             {APP_NAME} v{version}
           </span>
         }
       />
 
       {isDemo ? (
-        <div className="page-note">
+        <div className="mode-note">
           <TriangleAlert size={14} aria-hidden="true" />
-          演示模式：本页的提醒开关会立即作用于模拟检测与演示告警；数据目录、模型与事件均为模拟数据，不会读写本机文件。
+          <span>
+            <strong>演示模式</strong>：本页的提醒开关会立即作用于模拟检测与演示告警；数据目录、模型与事件均为模拟数据，不会读写本机文件。
+          </span>
         </div>
       ) : null}
 
-      <div className="settings-grid">
+      <div className="settings-layout">
         <div className="settings-main">
-          <section className="card settings-card" aria-label="提醒与叠加">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon amber">
-                  <Volume2 size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">提醒与叠加</h2>
-              </div>
-              <span className="card-head-note">开关即时保存到配置</span>
+          <section className="sheet" aria-label="提醒与叠加">
+            <header className="sheet-head">
+              <h2>提醒与叠加</h2>
+              <span className="sheet-head-note">开关即时保存到配置</span>
             </header>
             <div className="setting-list">
               {REMINDER_ROWS.map((row) => {
@@ -213,7 +208,7 @@ export function SettingsPage({
               })}
             </div>
             <div className="setting-tests">
-              <span className="setting-tests-label">试听 / 预览：</span>
+              <span className="setting-tests-label">试听与预览</span>
               <button
                 type="button"
                 className="btn btn-sm btn-outline"
@@ -238,14 +233,9 @@ export function SettingsPage({
             </div>
           </section>
 
-          <section className="card settings-card" aria-label="数据与存储">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon cyan">
-                  <Database size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">数据与存储</h2>
-              </div>
+          <section className="sheet" aria-label="数据与存储">
+            <header className="sheet-head">
+              <h2>数据与存储</h2>
               <button
                 type="button"
                 data-testid="open-data-dir"
@@ -312,31 +302,28 @@ export function SettingsPage({
             </ul>
           </section>
 
-          <section className="card settings-card" aria-label="模型来源与许可">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon amber">
-                  <Scale size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">模型来源与许可</h2>
-              </div>
-              {appInfo ? <span className="card-head-note">{appInfo.models.length} 个本地模型</span> : null}
+          <section className="sheet" aria-label="模型来源与许可">
+            <header className="sheet-head">
+              <h2>模型来源与许可</h2>
+              {appInfo ? <span className="sheet-head-note">{appInfo.models.length} 个本地模型</span> : null}
             </header>
 
             {infoError ? (
-              <InlineNotice
-                tone="error"
-                action={
-                  <button type="button" className="btn btn-xs btn-outline" onClick={onRetryInfo}>
-                    重试
-                  </button>
-                }
-              >
-                <strong>应用信息读取失败：</strong>
-                {infoError}
-              </InlineNotice>
+              <div className="sheet-pad">
+                <InlineNotice
+                  tone="error"
+                  action={
+                    <button type="button" className="btn btn-xs btn-outline" onClick={onRetryInfo}>
+                      重试
+                    </button>
+                  }
+                >
+                  <strong>应用信息读取失败：</strong>
+                  {infoError}
+                </InlineNotice>
+              </div>
             ) : !appInfo ? (
-              <div className="list-loading">
+              <div className="loading-row">
                 <Spinner size={18} />
                 <span>正在读取应用信息…</span>
               </div>
@@ -345,18 +332,14 @@ export function SettingsPage({
                 {appInfo.models.map((model) => {
                   const agpl = /agpl/i.test(model.license);
                   return (
-                    <div key={model.file} className="model-card">
+                    <div key={model.file} className="model-row">
                       <div className="model-head">
                         <div className="model-name">
-                          <span className="model-file-tag">
-                            <Database size={13} aria-hidden="true" />
-                            {model.name}
-                          </span>
+                          <Database size={14} aria-hidden="true" />
+                          <span>{model.name}</span>
                           <code className="model-file">{model.file}</code>
                         </div>
-                        <Badge tone={agpl ? 'amber' : 'neutral'} icon={Scale} title="许可证信息以模型来源说明为准">
-                          {model.license}
-                        </Badge>
+                        <span className={`license-tag ${agpl ? 'is-agpl' : ''}`}>{model.license}</span>
                       </div>
                       <p className="model-desc">{model.description}</p>
                       <p className="model-source">来源：{model.source}</p>
@@ -372,19 +355,22 @@ export function SettingsPage({
               </div>
             )}
 
-            <p className="rail-note">
-              模型随应用本地打包，推理在本机 CPU 上完成，不联网、不上传画面。许可证与上游来源详见 README
-              与模型说明；本项目用于技术验证，不构成对现场准确率的承诺。
+            <p className="sheet-note">
+              <Info size={13} aria-hidden="true" />
+              <span>
+                模型随应用本地打包，推理在本机 CPU 上完成，不联网、不上传画面。许可证与上游来源详见 README
+                与模型说明；本项目用于技术验证，不构成对现场准确率的承诺。
+              </span>
             </p>
           </section>
         </div>
 
         <aside className="settings-rail">
-          <section className="card about-card" aria-label="关于">
+          <section className="about-panel" aria-label="关于">
             <div className="about-brand">
-              <div className="about-logo" aria-hidden="true">
-                <ShieldCheck size={26} />
-              </div>
+              <span className="brand-mark brand-mark--lg" aria-hidden="true">
+                安
+              </span>
               <div>
                 <div className="about-name">{appInfo?.appName ?? APP_NAME}</div>
                 <div className="about-sub">AutoRepair Guard · 汽修场地人员安全检测与提醒</div>
@@ -400,7 +386,13 @@ export function SettingsPage({
               </div>
               <div>
                 <dt>运行模式</dt>
-                <dd>{isDemo ? '浏览器演示（mock）' : appInfo?.isPackaged ? 'Electron 安装版（本机）' : 'Electron 开发运行（本机）'}</dd>
+                <dd>
+                  {isDemo
+                    ? '浏览器演示（mock）'
+                    : appInfo?.isPackaged
+                      ? 'Electron 安装版（本机）'
+                      : 'Electron 开发运行（本机）'}
+                </dd>
               </div>
               <div>
                 <dt>平台</dt>
@@ -427,56 +419,48 @@ export function SettingsPage({
             </div>
           </section>
 
-          <section className="card statement-card" aria-label="演示基线声明">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon amber">
-                  <Info size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">演示基线声明</h2>
+          <div className="rail-stack">
+            <section className="rail-section" aria-label="演示基线声明">
+              <div className="rail-head">
+                <h2>演示基线声明</h2>
               </div>
-            </header>
-            <div className="statement-body">
-              <p>
-                <strong>无现场数据：</strong>本期使用公开模型与公开权重作为冷启动基线，未在汽修车间/检测线数据上训练与验证。
-              </p>
-              <p>
-                <strong>不作准确率承诺：</strong>公开模型对反光背心样式、车下作业、逆光/遮挡等场景可能存在误报与漏报；所有阈值仅为初始经验值，需现场采集、标注与调优后重新评估。
-              </p>
-              <p>
-                <strong>可见证据原则：</strong>遮挡、逆光、距离过远导致无法判定时，界面显示「无法判定」且不记为违规；系统只基于可见证据提示。
-              </p>
-              <p>
-                <strong>演示模式：</strong>本页在无 Electron API 时使用合成画面与模拟事件，仅用于前端验证与展示，不代表真实检测效果。
-              </p>
-            </div>
-          </section>
-
-          <section className="card statement-card" aria-label="隐私与免责声明">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon red">
-                  <FileText size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">隐私与免责声明</h2>
-              </div>
-            </header>
-            <div className="statement-body">
-              <ul className="statement-list">
-                <li>不采集人脸身份、不做人脸识别、不录音、不保存连续录像；仅事件触发时保存一帧快照。</li>
-                <li>数据保存在本机数据目录，不接入云端；作业现场应进行告知并取得必要知情同意。</li>
-                <li>系统只做「检测 + 提醒 + 留证」，不自动处罚、不替代现场安全管理，不能作为处罚或事故责任认定依据。</li>
-                <li>「疑似跌倒」「疑似使用手机」等均为启发式判断，必须由现场人员核实确认。</li>
-              </ul>
-              <div className="disclaimer-box">
-                <strong>免责声明</strong>
+              <div className="statement-body">
                 <p>
-                  {appInfo?.disclaimer ||
-                    '本系统仅提供检测、提醒与留证辅助，不保证识别结果的完整性或准确性，不替代现场安全管理制度与人员判断。'}
+                  <strong>无现场数据：</strong>本期使用公开模型与公开权重作为冷启动基线，未在汽修车间/检测线数据上训练与验证。
+                </p>
+                <p>
+                  <strong>不作准确率承诺：</strong>公开模型对反光背心样式、车下作业、逆光/遮挡等场景可能存在误报与漏报；所有阈值仅为初始经验值，需现场采集、标注与调优后重新评估。
+                </p>
+                <p>
+                  <strong>可见证据原则：</strong>遮挡、逆光、距离过远导致无法判定时，界面显示「无法判定」且不记为违规；系统只基于可见证据提示。
+                </p>
+                <p>
+                  <strong>演示模式：</strong>本页在无 Electron API 时使用合成画面与模拟事件，仅用于前端验证与展示，不代表真实检测效果。
                 </p>
               </div>
-            </div>
-          </section>
+            </section>
+
+            <section className="rail-section" aria-label="隐私与免责声明">
+              <div className="rail-head">
+                <h2>隐私与免责声明</h2>
+              </div>
+              <div className="statement-body">
+                <ul className="statement-list">
+                  <li>不采集人脸身份、不做人脸识别、不录音、不保存连续录像；仅事件触发时保存一帧快照。</li>
+                  <li>数据保存在本机数据目录，不接入云端；作业现场应进行告知并取得必要知情同意。</li>
+                  <li>系统只做「检测 + 提醒 + 留证」，不自动处罚、不替代现场安全管理，不能作为处罚或事故责任认定依据。</li>
+                  <li>「疑似跌倒」「疑似使用手机」等均为启发式判断，必须由现场人员核实确认。</li>
+                </ul>
+                <div className="disclaimer-box">
+                  <strong>免责声明</strong>
+                  <p>
+                    {appInfo?.disclaimer ||
+                      '本系统仅提供检测、提醒与留证辅助，不保证识别结果的完整性或准确性，不替代现场安全管理制度与人员判断。'}
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
         </aside>
       </div>
     </div>

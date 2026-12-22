@@ -271,18 +271,17 @@ export function RulesPage({
   return (
     <div className="page rules-page" data-testid="page-rules">
       <PageHeader
-        eyebrow="RULE & ZONE · 03"
         title="规则与区域"
-        description="按摄像头配置 5 条检测规则、确认/冷却时长与通用分析参数；区域坐标随摄像头配置持久化。"
+        description="设置每条规则的启停、确认与冷却时间，管理禁区、车下作业区和通用分析参数。"
         actions={
           <>
             {dirty ? (
-              <span className="dirty-chip" data-testid="rules-dirty">
+              <span className="save-state is-dirty" data-testid="rules-dirty">
                 <CircleAlert size={13} aria-hidden="true" />
                 有未保存的修改
               </span>
             ) : (
-              <span className="saved-chip">
+              <span className="save-state is-saved">
                 <CheckCircle2 size={13} aria-hidden="true" />
                 配置已保存
               </span>
@@ -319,26 +318,24 @@ export function RulesPage({
       />
 
       {isDemo ? (
-        <div className="page-note">
+        <div className="mode-note">
           <TriangleAlert size={14} aria-hidden="true" />
-          演示模式：配置保存在浏览器 localStorage 中，刷新后保留；真实 Electron 模式由主进程写入本机 userData/config.json。
+          <span>
+            <strong>演示模式</strong>：配置保存在浏览器 localStorage 中，刷新后保留；真实 Electron
+            模式由主进程写入本机 userData/config.json。
+          </span>
         </div>
       ) : null}
 
-      {dirty && zoneBusyId ? null : null}
-
-      <div className="rules-grid">
+      <div className="rules-layout">
         <div className="rules-main">
-          <section className="card rules-card" aria-label="检测规则">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon amber">
-                  <SlidersHorizontal size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">检测规则</h2>
-                <span className="count-plain">5</span>
-              </div>
-              <span className="card-head-note">条件持续达到确认时长后生成事件；同一人员 + 规则在冷却时长内不重复提醒</span>
+          <section className="sheet rules-sheet" aria-label="检测规则">
+            <header className="sheet-head">
+              <h2>检测规则</h2>
+              <span className="head-count">5</span>
+              <span className="sheet-head-note">
+                条件持续达到确认时长后生成事件；同一人员与同一规则在冷却时长内不重复提醒。
+              </span>
             </header>
 
             <div className="rule-table" role="table" aria-label="检测规则配置">
@@ -358,12 +355,12 @@ export function RulesPage({
                   <div
                     key={key}
                     role="row"
-                    className={`rule-row ${enabled ? '' : 'is-disabled'}`}
+                    className={`rule-row tone-${meta.severity} ${enabled ? '' : 'is-disabled'}`}
                     data-testid={`rule-row-${key}`}
                   >
-                    <div className="rule-info">
-                      <span className={`rule-icon tone-${meta.severity}`} aria-hidden="true">
-                        <Icon size={18} />
+                    <div className="rule-info" role="cell">
+                      <span className="rule-icon" aria-hidden="true">
+                        <Icon size={19} strokeWidth={1.8} />
                       </span>
                       <span className="rule-text">
                         <span className="rule-label">
@@ -374,7 +371,8 @@ export function RulesPage({
                       </span>
                     </div>
 
-                    <div className="rule-cell rule-switch">
+                    <div className="rule-cell rule-switch" role="cell">
+                      <span className="cell-label">启用</span>
                       <Toggle
                         checked={enabled}
                         onChange={(next) => updateRuleDraft(key, { enabled: next })}
@@ -386,7 +384,8 @@ export function RulesPage({
                       </span>
                     </div>
 
-                    <div className="rule-cell">
+                    <div className="rule-cell" role="cell">
+                      <span className="cell-label">确认时长</span>
                       <label className="unit-input">
                         <input
                           type="text"
@@ -403,7 +402,8 @@ export function RulesPage({
                       </label>
                     </div>
 
-                    <div className="rule-cell">
+                    <div className="rule-cell" role="cell">
+                      <span className="cell-label">冷却时长</span>
                       <label className="unit-input">
                         <input
                           type="text"
@@ -420,31 +420,26 @@ export function RulesPage({
                       </label>
                     </div>
 
-                    <div className="rule-cell rule-strength">
+                    <div className="rule-cell rule-strength" role="cell">
+                      <span className="cell-label">默认强度</span>
                       <SeverityBadge severity={meta.severity} short />
                     </div>
                   </div>
                 );
               })}
             </div>
-            <div className="rule-hint-row">
+            <div className="sheet-note">
               <Info size={13} aria-hidden="true" />
               <span>
-                确认时长范围 0.2–15 秒，冷却时长范围 1–600 秒；关闭某条规则后该规则不再生成事件（实时画面仍会显示检测状态）。
-                默认提醒强度由规则类型决定（跌倒 / 禁区为高，安全帽 / 反光背心为中，手机为低）。
+                确认时长范围 0.2–15 秒，冷却时长范围 1–600 秒。关闭某条规则后不再生成事件，实时画面仍显示检测状态。默认提醒强度由规则类型决定：跌倒、禁区为高，安全帽、反光背心为中，手机为低。
               </span>
             </div>
           </section>
 
-          <section className="card general-card" aria-label="通用设置">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon cyan">
-                  <Activity size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">通用设置</h2>
-              </div>
-              <span className="card-head-note">对单路实时监控与全部规则生效</span>
+          <section className="sheet general-sheet" aria-label="通用设置">
+            <header className="sheet-head">
+              <h2>通用设置</h2>
+              <span className="sheet-head-note">对单路实时监控与全部规则生效</span>
             </header>
 
             <div className="general-grid">
@@ -526,138 +521,124 @@ export function RulesPage({
         </div>
 
         <aside className="rules-rail">
-          <section className="card zones-manage-card" aria-label="区域管理">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon cyan">
-                  <MapPin size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">区域管理</h2>
-                <span className="count-plain">{camera.zones.length}</span>
+          <div className="rail-stack">
+            <section className="rail-section" aria-label="区域管理">
+              <div className="rail-head">
+                <h2>
+                  区域管理 <span className="head-count">{camera.zones.length}</span>
+                </h2>
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={onEditZones}
+                  title={
+                    liveReady
+                      ? '跳转到实时画面并进入区域编辑'
+                      : '跳转到实时画面；请先启动视频源，再点击「编辑区域」'
+                  }
+                >
+                  <Crosshair size={13} aria-hidden="true" />
+                  实时画面中编辑
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn btn-xs btn-outline"
-                onClick={onEditZones}
-                title={
-                  liveReady
-                    ? '跳转到实时画面并进入区域编辑'
-                    : '跳转到实时画面；请先启动视频源，再点击「编辑区域」'
-                }
-              >
-                <Crosshair size={13} aria-hidden="true" />
-                实时画面中编辑
-              </button>
-            </header>
 
-            {camera.zones.length === 0 ? (
-              <EmptyState
-                compact
-                icon={MapPin}
-                title="当前摄像头尚未设置区域"
-                description="在实时画面上点击添加顶点，可划定禁区（闯入告警）与车下作业区（抑制跌倒告警）。"
-                action={
-                  <button type="button" className="btn btn-sm btn-primary" onClick={onEditZones}>
-                    <Crosshair size={14} aria-hidden="true" />
-                    前往实时画面编辑
-                  </button>
-                }
-              />
-            ) : (
-              <ul className="zone-manage-list">
-                {camera.zones.map((zone) => {
-                  const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
-                  const busy = zoneBusyId === zone.id;
-                  return (
-                    <li
-                      key={zone.id}
-                      className={`zone-manage-row ${zone.enabled ? '' : 'is-off'}`}
-                      data-testid={`zone-row-${zone.id}`}
-                    >
-                      <span className={`zone-kind-icon zone-kind-${zone.kind}`} aria-hidden="true">
-                        <Icon size={15} />
-                      </span>
-                      <span className="zone-manage-main">
-                        <span className="zone-manage-name" title={zone.name}>
-                          {zone.name}
-                        </span>
-                        <span className="zone-manage-meta">
-                          <ZoneKindBadge kind={zone.kind} />
-                          <span className={`zone-state ${zone.enabled ? 'on' : 'off'}`}>
-                            {zone.enabled ? '已启用' : '已停用'}
-                          </span>
-                          <span className="zone-point-count">{zone.points.length} 个顶点</span>
-                        </span>
-                      </span>
-                      <Toggle
-                        checked={zone.enabled}
-                        onChange={(next) => void handleToggleZone(zone, next)}
-                        label={`${zone.enabled ? '停用' : '启用'}区域：${zone.name}`}
-                        size="sm"
-                        busy={busy}
-                        disabled={saving || (zoneBusyId !== null && !busy)}
-                      />
-                      <button
-                        type="button"
-                        className="icon-btn danger"
-                        onClick={() => setPendingDelete(zone)}
-                        aria-label={`删除区域 ${zone.name}`}
-                        title={`删除区域「${zone.name}」`}
-                        disabled={busy || saving}
+              {camera.zones.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={MapPin}
+                  title="当前摄像头尚未设置区域"
+                  description="在实时画面上点击添加顶点，可划定禁区与车下作业区。"
+                  action={
+                    <button type="button" className="btn btn-sm btn-outline" onClick={onEditZones}>
+                      <Crosshair size={14} aria-hidden="true" />
+                      前往实时画面编辑
+                    </button>
+                  }
+                />
+              ) : (
+                <ul className="zone-manage-list">
+                  {camera.zones.map((zone) => {
+                    const Icon = zone.kind === 'undercar' ? Wrench : MapPin;
+                    const busy = zoneBusyId === zone.id;
+                    return (
+                      <li
+                        key={zone.id}
+                        className={`zone-manage-row ${zone.enabled ? '' : 'is-off'}`}
+                        data-testid={`zone-row-${zone.id}`}
                       >
-                        <Trash2 size={15} aria-hidden="true" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className="rail-note">
-              区域为归一化多边形坐标，保存在当前摄像头配置中（保存后写入 config，随重启保留）。在实时画面中绘制的区域会立即出现在叠加层。
-            </p>
-          </section>
+                        <span className={`zone-kind-icon zone-kind-${zone.kind}`} aria-hidden="true">
+                          <Icon size={15} />
+                        </span>
+                        <span className="zone-manage-main">
+                          <span className="zone-manage-name" title={zone.name}>
+                            {zone.name}
+                          </span>
+                          <span className="zone-manage-meta">
+                            <ZoneKindBadge kind={zone.kind} />
+                            <span className={`zone-state ${zone.enabled ? 'on' : 'off'}`}>
+                              {zone.enabled ? '已启用' : '已停用'}
+                            </span>
+                            <span>{zone.points.length} 个顶点</span>
+                          </span>
+                        </span>
+                        <Toggle
+                          checked={zone.enabled}
+                          onChange={(next) => void handleToggleZone(zone, next)}
+                          label={`${zone.enabled ? '停用' : '启用'}区域：${zone.name}`}
+                          size="sm"
+                          busy={busy}
+                          disabled={saving || (zoneBusyId !== null && !busy)}
+                        />
+                        <button
+                          type="button"
+                          className="icon-btn danger"
+                          onClick={() => setPendingDelete(zone)}
+                          aria-label={`删除区域 ${zone.name}`}
+                          title={`删除区域「${zone.name}」`}
+                          disabled={busy || saving}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="rail-note">
+                区域用归一化多边形坐标保存在当前摄像头配置中；在实时画面绘制的区域会立即出现在叠加层。
+              </p>
+            </section>
 
-          <section className="card explain-card" aria-label="判定说明">
-            <header className="card-head">
-              <div className="card-head-title">
-                <span className="card-icon amber">
-                  <Info size={15} aria-hidden="true" />
-                </span>
-                <h2 className="card-title">判定说明</h2>
+            <section className="rail-section" aria-label="判定说明">
+              <div className="rail-head">
+                <h2>判定说明</h2>
               </div>
-            </header>
-            <ul className="explain-list">
-              <li>
-                <strong>可见性门控：</strong>头部/躯干不可见或人物过小时显示「无法判定」，不会因为未检出 PPE 而告警。
-              </li>
-              <li>
-                <strong>车下作业区：</strong>人员位于车下作业区且姿态为躺地时，不触发「疑似跌倒」告警；其他规则仍按条件判定。
-              </li>
-              <li>
-                <strong>禁区：</strong>人员脚点进入已启用的禁区多边形，且持续达到确认时长后生成告警。
-              </li>
-              <li>
-                <strong>确认与冷却：</strong>条件消失后计时复位；同一人员 + 同一规则在冷却时间内不重复生成事件。
-              </li>
-              <li>
-                <strong>演示基线 &amp; 调优：</strong>公开模型未在汽修场地训练，当前阈值均为初始经验值，需现场复核与调优后再评估效果。
-              </li>
-            </ul>
-            <div className="explain-foot">
-              {isDemo
-                ? '演示模式使用模拟人员，不计入真实准确率。'
-                : '所有数据仅保存在本机；不接入云端，不做人脸识别。'}
-            </div>
-          </section>
+              <ul className="explain-list">
+                <li>
+                  <strong>可见性门控：</strong>头部或躯干不可见、人物过小时显示「无法判定」，不会因为未检出
+                  PPE 而告警。
+                </li>
+                <li>
+                  <strong>车下作业区：</strong>人员位于车下作业区且姿态为躺地时，不触发「疑似跌倒」告警；其他规则仍按条件判定。
+                </li>
+                <li>
+                  <strong>禁区：</strong>人员脚点进入已启用的禁区多边形，并持续达到确认时长后生成告警。
+                </li>
+                <li>
+                  <strong>确认与冷却：</strong>条件消失后计时复位；同一人员与同一规则在冷却时间内不重复生成事件。
+                </li>
+                <li>
+                  <strong>演示基线与调优：</strong>公开模型未在汽修场地训练，当前阈值为初始经验值，需现场复核与调优后再评估效果。
+                </li>
+              </ul>
+              <div className="explain-foot">
+                {isDemo
+                  ? '演示模式使用模拟人员，不计入真实准确率。'
+                  : '所有数据仅保存在本机；不接入云端，不做人脸识别。'}
+              </div>
+            </section>
+          </div>
         </aside>
-      </div>
-
-      <div className="rules-footnote">
-        <span>
-          <TriangleAlert size={13} aria-hidden="true" />
-          区域类型：{ZONE_KIND_LABEL.restricted}触发闯入告警；{ZONE_KIND_LABEL.undercar}
-          用于抑制跌倒误报。删除区域前请确认现场已重新划定。
-        </span>
       </div>
 
       <ConfirmDialog
@@ -665,7 +646,7 @@ export function RulesPage({
         title="删除区域"
         description={
           <span>
-            确定删除区域「<strong>{pendingDelete?.name}</strong>」吗？删除后该区域将不再参与「禁区闯入」判定或车下作业区跌倒抑制，且无法恢复。
+            确定删除区域「<strong>{pendingDelete?.name}</strong>」吗？删除后，该区域将不再参与「禁区闯入」判定或车下作业区跌倒抑制，且无法恢复。
           </span>
         }
         confirmLabel="删除区域"

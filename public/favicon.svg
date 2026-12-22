@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="8" fill="#151a17"/>
+  <path d="M8 50h48v6H8z" fill="#d8e05a"/>
+  <text x="32" y="42" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei',sans-serif" font-size="38" font-weight="800" fill="#d8e05a">安</text>
+</svg>
