@@ -32,6 +32,7 @@
 |---|---|---|
 | Public Sans（Public Sans Project Authors） | 界面西文与数字字体 | **SIL OFL 1.1**；许可见 `src/renderer/assets/fonts/PublicSans-OFL.txt` |
 | Taste Skill 2.6（Leonxlnx），仅设计阶段使用 | 页面方向、版式检查与文案写作辅助；不随应用分发 | MIT |
+| Lucian UX/UI Prompt 1.2.0（Seokwoooo），参考并移植两个元素 | #009 Rolling label button → 开始/停止监测按钮；#426 Stats → 总览 KPI 数字滚动。源码见 `src/renderer/components/RollingStartButton.tsx`、`RollingNumber.tsx`、`styles/lucian.css` | **MIT**；版权与许可全文见 `src/renderer/assets/lucian-uxui-LICENSE.txt` |
 
 ## 测试素材
 

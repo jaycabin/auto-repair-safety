@@ -10,18 +10,15 @@ import {
   Film,
   FlaskConical,
   Layers,
-  LoaderCircle,
   MapPin,
   Maximize2,
   Minimize2,
   MonitorPlay,
   MousePointer2,
-  Play,
   RadioTower,
   RefreshCw,
   Save,
   SlidersHorizontal,
-  Square,
   TriangleAlert,
   Undo2,
   Upload,
@@ -40,6 +37,7 @@ import type {
 import type { ToastKind } from '../appTypes';
 import type { MonitorController, SourceMode } from '../hooks/useMonitor';
 import { LiveOverlay } from '../components/LiveOverlay';
+import { RollingStartButton } from '../components/RollingStartButton';
 import {
   EmptyState,
   InlineNotice,
@@ -545,26 +543,16 @@ export function LivePage({
             )}
           </button>
 
-          <button
-            type="button"
-            data-testid="start-monitor"
-            className={`btn start-button ${monitor.running ? 'btn-outline' : 'btn-accent'}`}
+          <RollingStartButton
+            running={monitor.running}
+            starting={monitor.starting}
+            disabled={startDisabled}
+            title={startTitle}
             onClick={() => {
               if (monitor.running) void monitor.stop();
               else void monitor.start();
             }}
-            disabled={startDisabled}
-            title={startTitle}
-          >
-            {monitor.starting ? (
-              <LoaderCircle size={16} className="spin" aria-hidden="true" />
-            ) : monitor.running ? (
-              <Square size={13} fill="currentColor" aria-hidden="true" />
-            ) : (
-              <Play size={15} fill="currentColor" aria-hidden="true" />
-            )}
-            {monitor.starting ? '启动中…' : monitor.running ? '停止监测' : '开始监测'}
-          </button>
+          />
         </div>
       </header>
 

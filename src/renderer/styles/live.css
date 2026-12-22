@@ -96,16 +96,7 @@
   height: 38px;
 }
 
-.start-button {
-  min-height: 42px;
-  padding: 0 18px;
-  margin-left: 2px;
-  font-size: 13.5px;
-}
 
-.start-button.btn-accent {
-  box-shadow: 0 8px 18px -12px rgba(101, 111, 22, 0.8);
-}
 
 /* ---------- source row ---------- */
 
@@ -1214,10 +1205,6 @@
     margin-left: 0;
   }
 
-  .live-toolbar-actions .start-button {
-    flex: 1 1 auto;
-    margin-left: 4px;
-  }
 
   .source-tabs {
     order: 3;
@@ -1298,10 +1285,6 @@
     font-size: 18px;
   }
 
-  .start-button {
-    min-height: 40px;
-    padding: 0 14px;
-  }
 
   .live-toolbar-actions {
     gap: 4px;

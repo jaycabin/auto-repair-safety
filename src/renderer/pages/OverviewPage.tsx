@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrowRight, Camera, Clock3, RefreshCw } from 'lucide-react';
 import { RULE_KEYS, RULE_META } from '../../shared/defaults';
 import type { CameraProfile, EventRecord } from '../../shared/types';
 import type { PageKey } from '../appTypes';
 import type { MonitorController } from '../hooks/useMonitor';
+import { RollingNumber } from '../components/RollingNumber';
 import {
   InlineNotice,
   ReviewBadge,
@@ -39,34 +40,6 @@ function prefersReducedMotion(): boolean {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
-}
-
-/** Counts up or down with a short ease-out; reduced-motion users see the value immediately. */
-function AnimatedNumber({ value }: { value: number }) {
-  const [display, setDisplay] = useState(value);
-  const previousRef = useRef(value);
-
-  useEffect(() => {
-    const from = previousRef.current;
-    previousRef.current = value;
-    if (prefersReducedMotion() || from === value) {
-      setDisplay(value);
-      return undefined;
-    }
-    let frame = 0;
-    const started = performance.now();
-    const duration = 560;
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - started) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(from + (value - from) * eased));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-
-  return <span className="num">{display}</span>;
 }
 
 /** Bars start at zero and grow once the dashboard data is on screen. */
@@ -259,7 +232,7 @@ export function OverviewPage({
             {kpis.map((kpi) => (
               <div key={kpi.label} className={`kpi ${kpi.urgent ? 'is-urgent' : ''}`}>
                 <div className="kpi-value">
-                  <AnimatedNumber value={kpi.value} />
+                  <RollingNumber value={kpi.value} />
                 </div>
                 <div className="kpi-label">{kpi.label}</div>
               </div>

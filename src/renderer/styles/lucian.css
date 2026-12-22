@@ -1,0 +1,247 @@
+/* Lucian UX/UI Prompt · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+   Ported elements:
+   #009 Rolling label button · https://lucianlabs.dev/uxui-prompt/#009 — used as the start/stop monitor control.
+   #426 Stats · https://lucianlabs.dev/uxui-prompt/#426 — odometer motion used in the overview KPI ledger.
+   Colors are mapped to the project's ink / on-ink / hi-vis tokens. Footprints are adapted to
+   the existing toolbar and ledger slots; durations, easing curves and stagger values are kept. */
+
+/* ---------- #009 Rolling label button → 开始监测 / 停止监测 ---------- */
+
+.lx-start {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  height: 68px;
+  padding: 0 10px 0 30px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 740;
+  line-height: 26px;
+  letter-spacing: -0.03em;
+  cursor: pointer;
+  transition:
+    transform 0.5s var(--ease-spring),
+    color 0.45s var(--ease);
+}
+
+.lx-start:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.lx-start:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 5px;
+}
+
+.lx-start:disabled {
+  cursor: not-allowed;
+}
+
+.lx-start:disabled:not(.is-on):not(.is-busy) {
+  opacity: 0.5;
+}
+
+.lx-start.is-busy {
+  opacity: 0.86;
+}
+
+.lx-start.is-on {
+  color: var(--on-ink);
+}
+
+.lx-start-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50% 50% 0 0 / 40% 40% 0 0;
+  background: var(--ink);
+  transform: translateY(102%);
+  transition:
+    transform 0.7s var(--ease),
+    border-radius 0.7s var(--ease);
+}
+
+.lx-start.is-on .lx-start-fill {
+  border-radius: 0;
+  transform: none;
+}
+
+.lx-start-word {
+  position: relative;
+  display: flex;
+  height: 26px;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 740;
+  line-height: 26px;
+  letter-spacing: -0.03em;
+}
+
+.lx-start-face {
+  display: flex;
+  transition:
+    transform 0.6s var(--ease-spring),
+    opacity 0.3s var(--ease);
+}
+
+.lx-start-face > span {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.55s var(--ease);
+  transition-delay: calc(var(--i, 0) * 22ms);
+}
+
+.lx-start-face > span::after {
+  content: attr(data-c);
+  display: block;
+}
+
+.lx-start:hover:not(:disabled) .lx-start-face > span,
+.lx-start:focus-visible:not(:disabled) .lx-start-face > span {
+  transform: translateY(-26px);
+}
+
+.lx-start-face + .lx-start-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  transform: translateY(110%);
+}
+
+.lx-start.is-on .lx-start-face:first-child {
+  opacity: 0;
+  transform: translateY(-110%);
+}
+
+.lx-start.is-on .lx-start-face + .lx-start-face {
+  opacity: 1;
+  transform: none;
+}
+
+.lx-start-orb {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--hi-vis);
+  color: var(--ink);
+  box-shadow: 0 8px 18px -8px rgba(106, 116, 26, 0.58);
+  transition:
+    background-color 0.45s var(--ease),
+    color 0.45s var(--ease),
+    transform 0.6s var(--ease-spring);
+}
+
+.lx-start.is-on .lx-start-orb {
+  transform: rotate(90deg);
+}
+
+.lx-start-arrow {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.55s var(--ease);
+}
+
+.lx-start-arrow + .lx-start-arrow {
+  transform: translate(-36px, 36px);
+}
+
+.lx-start:hover:not(:disabled) .lx-start-arrow:first-child,
+.lx-start:focus-visible:not(:disabled) .lx-start-arrow:first-child {
+  transform: translate(36px, -36px);
+}
+
+.lx-start:hover:not(:disabled) .lx-start-arrow + .lx-start-arrow,
+.lx-start:focus-visible:not(:disabled) .lx-start-arrow + .lx-start-arrow {
+  transform: none;
+  transition-delay: 0.08s;
+}
+
+.lx-start-orb .spin {
+  position: static;
+}
+
+.lx-start-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* Toolbar placement + phone footprint (kept full width so the 68px pill never clips). */
+.live-toolbar-actions .lx-start {
+  margin-left: 2px;
+}
+
+@media (max-width: 680px) {
+  .live-toolbar-actions .lx-start {
+    flex: 1 1 100%;
+    justify-content: center;
+    margin-top: 2px;
+    margin-left: 0;
+  }
+}
+
+/* ---------- #426 Stats → overview KPI odometer ---------- */
+
+.lx-roll {
+  --lx-line: 1.06em;
+  display: inline-flex;
+  align-items: flex-start;
+  height: var(--lx-line);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  vertical-align: bottom;
+  cursor: default;
+}
+
+.lx-roll-col {
+  display: block;
+  height: var(--lx-line);
+  overflow: hidden;
+}
+
+.lx-roll-strip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--d, 0) * -1 * var(--lx-line)));
+  transition: transform 1.3s cubic-bezier(0.25, 1.12, 0.4, 1);
+  transition-delay: calc(var(--k, 0) * 70ms);
+  will-change: transform;
+}
+
+.lx-roll-strip.is-instant {
+  transition: none;
+}
+
+.lx-roll-strip b {
+  display: block;
+  height: var(--lx-line);
+  font-weight: inherit;
+  line-height: var(--lx-line);
+  text-align: center;
+}
