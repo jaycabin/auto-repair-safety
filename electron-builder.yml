@@ -117,6 +117,28 @@ linux:
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**"
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**"
 
+deb:
+  # electron-builder 默认依赖不含 Electron 运行所需的 libasound2/libgbm1/
+  # libcups2；同时用 alternatives 兼容 24.04 的 t64 包名。
+  depends:
+    - "libgtk-3-0 | libgtk-3-0t64"
+    - "libnotify4"
+    - "libnss3"
+    - "libxss1"
+    - "libxtst6"
+    - "xdg-utils"
+    - "libatspi2.0-0 | libatspi2.0-0t64"
+    - "libuuid1"
+    - "libsecret-1-0 | libsecret-1-0t64"
+    - "libasound2 | libasound2t64"
+    - "libgbm1"
+    - "libcups2 | libcups2t64"
+    - "fonts-noto-cjk"
+  recommends:
+    - "libayatana-appindicator3-1 | libappindicator3-1"
+    - "speech-dispatcher"
+    - "speech-dispatcher-espeak-ng | espeak-ng"
+
 nsis:
   artifactName: AutoRepairGuard-Setup-${version}.${ext}
   # Assisted (non-one-click) installer: welcome -> install mode -> install

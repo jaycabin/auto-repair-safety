@@ -4,8 +4,8 @@
 :root {
   color-scheme: light;
 
-  --font-sans: "Public Sans", "Noto Sans SC", "Microsoft YaHei", "PingFang SC",
-    "Hiragino Sans GB", "Source Han Sans SC", sans-serif;
+  --font-sans: "Public Sans", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei",
+    "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", sans-serif;
   --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
   --ink: #151a17;

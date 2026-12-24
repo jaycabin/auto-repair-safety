@@ -36,6 +36,7 @@ export function EventsShortcuts({
         panelRef.current?.focus({ preventScroll: true });
       });
       const onKeyDown = (event: KeyboardEvent) => {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();

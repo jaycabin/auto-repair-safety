@@ -1033,8 +1033,8 @@ export function createMockApi(): MockAutoRepairApi {
 
     async startRtsp(url: string): Promise<RtspStartResult> {
       const trimmed = (url || '').trim();
-      if (!/^rtsp:\/\//i.test(trimmed)) {
-        return { ok: false, error: 'RTSP 地址需以 rtsp:// 开头（演示桩）。' };
+      if (!/^rtsps?:\/\//i.test(trimmed)) {
+        return { ok: false, error: 'RTSP 地址需以 rtsp:// 或 rtsps:// 开头（演示桩）。' };
       }
       if (/fail|error|invalid/i.test(trimmed)) {
         return { ok: false, error: '无法连接 RTSP 流：演示桩模拟连接失败，请检查地址后重试。' };

@@ -493,11 +493,11 @@ function drawCabinet(ctx: Ctx): void {
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = '#f5a524';
-  ctx.font = '700 24px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif';
+  ctx.font = '700 24px "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('安全作业 · 禁止入内', 645, 130);
   ctx.fillStyle = 'rgba(180, 200, 214, 0.75)';
-  ctx.font = '600 12px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  ctx.font = '600 12px "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
   ctx.fillText('SAFETY FIRST · DEMO SCENE', 645, 148);
   ctx.restore();
 
@@ -520,7 +520,7 @@ function drawCabinet(ctx: Ctx): void {
   ctx.fillStyle = 'rgba(245, 165, 36, 0.16)';
   ctx.fillRect(1040, 312, 132, 44);
   ctx.fillStyle = '#f5a524';
-  ctx.font = '700 18px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  ctx.font = '700 18px "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('配电柜', 1106, 341);
   ctx.strokeStyle = 'rgba(200, 215, 226, 0.28)';
@@ -543,7 +543,7 @@ function drawCabinet(ctx: Ctx): void {
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = '#1a1204';
-  ctx.font = '700 20px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  ctx.font = '700 20px "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
   ctx.fillText('!', 1086, 483);
   // 顶部警示灯
   ctx.fillStyle = '#f5a524';

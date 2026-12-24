@@ -29,6 +29,7 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape' && !busy) onCancel();
     };
     window.addEventListener('keydown', onKey);

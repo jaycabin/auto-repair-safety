@@ -1,15 +1,16 @@
 // Lucian UX/UI Prompt #026 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#026
 // Ported from the 6-digit code input: digit pop-in, cursor cell, and error shake.
-// Adapted to the app's local PIN (6 digits, React state, mapped ink/hi-vis tokens).
+// Adapted to the app's local PIN (backend allows 4–8 digits) and ink/hi-vis tokens.
 import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 
-const PIN_LENGTH = 6;
+const PIN_MAX_LENGTH = 8;
+const PIN_MIN_LENGTH = 4;
 
 export function PinInput({
   value,
   onChange,
-  onComplete,
+  onSubmit,
   invalid = false,
   disabled = false,
   label = '管理 PIN',
@@ -17,7 +18,8 @@ export function PinInput({
 }: {
   value: string;
   onChange: (next: string) => void;
-  onComplete?: (value: string) => void;
+  /** Enter 提交；7–8 位 PIN 无法用固定长度自动提交，因此由用户确认。 */
+  onSubmit?: (value: string) => void;
   invalid?: boolean;
   disabled?: boolean;
   label?: string;
@@ -26,8 +28,8 @@ export function PinInput({
   const inputRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
-  const completeRef = useRef(onComplete);
-  completeRef.current = onComplete;
+  const submitRef = useRef(onSubmit);
+  submitRef.current = onSubmit;
 
   useEffect(() => {
     if (!autoFocus) return;
@@ -40,16 +42,16 @@ export function PinInput({
     inputRef.current?.focus();
   }, [invalid]);
 
-  const digits = value.replace(/\D/g, '').slice(0, PIN_LENGTH);
-  const cursor = Math.min(digits.length, PIN_LENGTH - 1);
+  const digits = value.replace(/\D/g, '').slice(0, PIN_MAX_LENGTH);
+  const cursor = Math.min(digits.length, PIN_MAX_LENGTH - 1);
 
   return (
     <div
-      className={`ux u026 lx-pin ${invalid ? 'is-bad' : ''} ${disabled ? 'is-disabled' : ''}`.trim()}
+      className={`ux u026 lx-pin lx-pin--eight ${invalid ? 'is-bad' : ''} ${disabled ? 'is-disabled' : ''}`.trim()}
       data-testid="pin-input"
     >
       <div className="u026-row" onMouseDown={() => inputRef.current?.focus()}>
-        {Array.from({ length: PIN_LENGTH }, (_, index) => {
+        {Array.from({ length: PIN_MAX_LENGTH }, (_, index) => {
           const digit = digits[index] ?? '';
           return (
             <span
@@ -69,15 +71,21 @@ export function PinInput({
           inputMode="numeric"
           autoComplete="off"
           pattern="[0-9]*"
-          maxLength={PIN_LENGTH}
+          maxLength={PIN_MAX_LENGTH}
           value={digits}
           disabled={disabled}
           aria-label={label}
           aria-invalid={invalid}
           onChange={(event) => {
-            const next = event.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH);
+            const next = event.target.value.replace(/\D/g, '').slice(0, PIN_MAX_LENGTH);
             onChange(next);
-            if (next.length === PIN_LENGTH) completeRef.current?.(next);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              if (digits.length >= PIN_MIN_LENGTH) submitRef.current?.(digits);
+            }
           }}
         />
       </div>

@@ -87,7 +87,7 @@ export function UnlockDialog({
             setPin(next);
             if (error) setError('');
           }}
-          onComplete={(value) => void submit(value)}
+          onSubmit={(value) => void submit(value)}
           invalid={!!error}
           disabled={busy}
           autoFocus

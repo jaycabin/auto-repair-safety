@@ -122,8 +122,8 @@ export function SecurityPanel({
       setError('输入当前 PIN');
       return;
     }
-    if (!/^\d{6}$/.test(newPin)) {
-      setError('新 PIN 需为 6 位数字');
+    if (!/^\d{4,8}$/.test(newPin)) {
+      setError('新 PIN 需为 4–8 位数字');
       return;
     }
     setBusy(true);
@@ -262,7 +262,7 @@ export function SecurityPanel({
           {mode !== 'clear' ? (
             <>
               <div className="ds-form-row">
-                <span className="ds-form-label">新 PIN（6 位）</span>
+                <span className="ds-form-label">新 PIN（4–8 位）</span>
                 <div className="ds-pin-wrap">
                   <PinInput
                     value={newPin}

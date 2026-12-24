@@ -83,6 +83,12 @@ export interface UseMonitorOptions {
 /** 同一 API 实例只注册一次 RTSP 回调，避免 StrictMode / 重复挂载造成重复监听 */
 const rtspRegistered = new WeakSet<object>();
 
+/** 保存的摄像头 deviceId 在换机/换 OS 后可能失效（Chromium deviceId 不稳定）。 */
+function isStaleCameraDeviceError(error: unknown): boolean {
+  const name = (error as { name?: string } | null)?.name;
+  return name === 'OverconstrainedError' || name === 'NotFoundError';
+}
+
 function waitForVideoReady(video: HTMLVideoElement, timeoutMs = 9000): Promise<void> {
   if (video.readyState >= 2 && video.videoWidth > 0) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
@@ -695,11 +701,21 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
           }
           const video = videoRef.current;
           if (!video) throw new Error('视频显示组件尚未就绪，请稍后重试。');
-          const targetDeviceId = override?.deviceId ?? deviceIdRef.current;
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: targetDeviceId ? { deviceId: { exact: targetDeviceId } } : true,
-          });
+          let targetDeviceId = override?.deviceId ?? deviceIdRef.current;
+          let stream: MediaStream;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: targetDeviceId ? { deviceId: { exact: targetDeviceId } } : true,
+            });
+          } catch (error) {
+            // 仅在“自动恢复保存的设备”且设备已不存在时退回默认摄像头；用户
+            // 本次手动选择的设备失败仍如实报错，不偷偷换设备。
+            if (!targetDeviceId || override?.deviceId || !isStaleCameraDeviceError(error)) throw error;
+            targetDeviceId = '';
+            deviceIdRef.current = '';
+            stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+          }
           streamRef.current = stream;
           if (session !== sessionRef.current) {
             for (const track of stream.getTracks()) track.stop();
@@ -771,8 +787,8 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
           if (!url) {
             throw new Error('请输入 RTSP 地址（例如 rtsp://192.168.1.10:554/stream1）。');
           }
-          if (!/^rtsp:\/\//i.test(url)) {
-            throw new Error('RTSP 地址需以 rtsp:// 开头。');
+          if (!/^rtsps?:\/\//i.test(url)) {
+            throw new Error('RTSP 地址需以 rtsp:// 或 rtsps:// 开头。');
           }
           setRtspStateState('connecting');
           setRtspFrameState(null);

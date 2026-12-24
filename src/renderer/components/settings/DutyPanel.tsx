@@ -114,6 +114,7 @@ export function DutyPanel({
               onChange={(event) => setRotateDraft(event.target.value)}
               onBlur={() => void commitRotateSec()}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                 if (event.key === 'Enter') void commitRotateSec();
               }}
               aria-label="轮巡间隔（秒）"

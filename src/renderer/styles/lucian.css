@@ -287,6 +287,17 @@
   opacity: 0.55;
 }
 
+/* 后端 PIN 为 4–8 位；8 格需要在 420px 解锁弹窗内保持可点击且不横向溢出。 */
+.u026.lx-pin--eight .u026-row {
+  gap: 6px;
+}
+
+.u026.lx-pin--eight .u026-c {
+  width: 38px;
+  height: 52px;
+  font-size: 23px;
+}
+
 .u026-row {
   position: relative;
   display: flex;

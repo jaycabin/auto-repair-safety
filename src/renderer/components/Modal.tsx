@@ -31,6 +31,12 @@ export function Modal({
 }) {
   const titleId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
+  // 回调与 busy 放进 ref，避免父组件每次输入重渲染导致 focus effect 重跑、
+  // 把焦点从正在输入的 PIN/Webhook 输入框抢回首按钮。
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return undefined;
@@ -49,9 +55,11 @@ export function Modal({
     });
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) {
+      // 输入法选词时的 Enter/Esc 由 IME 消费，不能误关弹窗。
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape' && !busyRef.current) {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -80,7 +88,7 @@ export function Modal({
       document.body.style.overflow = previousOverflow;
       previous?.focus?.();
     };
-  }, [open, busy, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 

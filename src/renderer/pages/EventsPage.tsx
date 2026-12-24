@@ -72,6 +72,8 @@ type StatusFilter = 'all' | ReviewStatus;
 
 export interface EventsPageProps {
   api: AutoRepairApi;
+  /** 页面是否处于激活状态；隐藏页面不得响应全局快捷键。 */
+  active: boolean;
   isDemo: boolean;
   events: EventRecord[];
   loading: boolean;
@@ -123,6 +125,7 @@ function reviewStatusLabel(status: ReviewStatus): string {
 
 export function EventsPage({
   api,
+  active,
   isDemo,
   events,
   loading,
@@ -564,6 +567,7 @@ export function EventsPage({
   };
 
   handleKeyDownRef.current = (event: KeyboardEvent) => {
+    if (!active) return;
     if (event.defaultPrevented || event.isComposing) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (keysOpen) return; // EventsShortcuts 负责 Esc/关闭，期间抑制其他快捷键

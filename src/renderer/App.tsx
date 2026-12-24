@@ -742,6 +742,7 @@ export default function App() {
           <div className="page-host" hidden={page !== 'events'}>
             <EventsPage
               api={eventsApi}
+              active={page === 'events'}
               isDemo={isDemo}
               events={events}
               loading={eventsLoading}

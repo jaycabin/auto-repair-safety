@@ -271,7 +271,7 @@ export function buildAnnotationModel(input: AnnotationFrameData): AnnotationMode
 /* ------------------------------------------------------------------ */
 
 const FONT_STACK =
-  '"Public Sans", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif';
+  '"Public Sans", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif';
 
 interface ChipOptions {
   fontSize: number;

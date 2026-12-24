@@ -236,6 +236,7 @@ export function StoragePanel({
                 onChange={(event) => setDaysDraft(event.target.value)}
                 onBlur={commitDays}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if (event.key === 'Enter') commitDays();
                 }}
                 aria-label="保留天数"
@@ -256,6 +257,7 @@ export function StoragePanel({
                 onChange={(event) => setLimitDraft(event.target.value)}
                 onBlur={commitLimit}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if (event.key === 'Enter') commitLimit();
                 }}
                 aria-label="存储上限（MB）"

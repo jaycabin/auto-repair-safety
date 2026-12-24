@@ -12,7 +12,7 @@ import type {
 } from '../../shared/types';
 import type { ToastKind } from '../appTypes';
 import { InlineNotice, PageHeader, Spinner, Toggle } from '../components/ui';
-import { playAlertTone, speakAlert } from '../lib/audio';
+import { getSpeechVoices, playAlertTone, speakAlert } from '../lib/audio';
 import { friendlyError } from '../lib/format';
 import { speechOptions } from '../lib/reminders';
 import { DutyPanel } from '../components/settings/DutyPanel';
@@ -92,7 +92,13 @@ export function SettingsPage({
       const label = key === 'audioEnabled' ? '提示音' : key === 'speechEnabled' ? '中文语音' : '骨架叠加';
       notify('success', `${label}已${next ? '开启' : '关闭'}，设置已保存。`);
       if (key === 'audioEnabled' && next) playAlertTone('medium', true);
-      if (key === 'speechEnabled' && next) speakAlert('中文语音提醒已开启', true);
+      if (key === 'speechEnabled' && next) {
+        if (getSpeechVoices().length === 0) {
+          notify('info', '设置已保存，但当前系统未检测到可用语音；请在系统安装语音引擎（如 speech-dispatcher）后再试听。');
+        } else {
+          speakAlert('中文语音提醒已开启', true);
+        }
+      }
     } catch (error) {
       notify('error', `保存设置失败：${friendlyError(error)}`);
     } finally {
@@ -114,7 +120,15 @@ export function SettingsPage({
       notify('info', '请先开启「中文语音播报」。');
       return;
     }
-    speakAlert('检测到疑似人员跌倒，请立即查看。', true, speechOptions(general));
+    if (getSpeechVoices().length === 0) {
+      notify('error', '当前系统未检测到可用语音引擎/音色；请安装 speech-dispatcher 与中文语音后重试。');
+      return;
+    }
+    const started = speakAlert('检测到疑似人员跌倒，请立即查看。', true, speechOptions(general));
+    if (!started) {
+      notify('error', '语音播报启动失败，请检查系统语音引擎。');
+      return;
+    }
     notify('info', '正在播放语音提醒。');
   };
 

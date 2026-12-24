@@ -113,6 +113,11 @@ export function VoicePanel({
           ))}
         </select>
       </label>
+      {voices.length === 0 ? (
+        <p className="setting-note" role="status">
+          未检测到可用语音。Ubuntu 需要安装并启用 speech-dispatcher 及中文语音引擎；未安装时仍会播放提示音。
+        </p>
+      ) : null}
 
       <SliderRow
         label="语速"

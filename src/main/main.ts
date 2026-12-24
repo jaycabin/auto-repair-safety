@@ -44,6 +44,7 @@ import type {
   WebhookChannel,
 } from '../shared/types';
 import {
+  APP_ID,
   APP_NAME,
   APP_VERSION,
   EXTENDED_RULE_KEYS,
@@ -63,9 +64,47 @@ import { saveAnnotatedVideo } from './annotatedExport';
 import { buildSceneBoxes } from './sceneBoxes';
 import { NotificationService } from './notifications';
 import type { NotificationDispatchResult } from './notifications';
+import { applyLinuxAutostart } from './linuxDesktop';
+import { tightenDataPermissions } from './filePermissions';
 
+if (process.platform === 'linux') {
+  // 新建应用数据、快照、审计文件默认私有；连接旧数据时再递归收紧既有文件。
+  process.umask(0o077);
+}
 app.setName('AutoRepairGuard');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+if (process.platform === 'linux') {
+  // Wayland app_id / X11 WM_CLASS / xdg-desktop-portal identity. Must be set
+  // before ready and match electron-builder.yml linux.syncDesktopName.
+  app.setDesktopName(APP_ID);
+  // Chromium's speech-dispatcher backend is opt-in; without this switch
+  // speechSynthesis may return zero voices even when speech-dispatcher exists.
+  app.commandLine.appendSwitch('enable-speech-dispatcher');
+}
+
+/** XDG autostart args: use the same X11/XWayland backend as the .desktop entry. */
+const LINUX_AUTOSTART_ARGS = ['--ozone-platform=x11'] as const;
+
+/** Only the bundled renderer (or the Vite dev server in development) may use privileged Web APIs. */
+function isTrustedRendererUrl(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith('file://')) return true;
+  if (app.isPackaged) return false;
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  return Boolean(devUrl && (url === devUrl || url.startsWith(`${devUrl}/`)));
+}
+
+const ALLOWED_RENDERER_PERMISSIONS = new Set(['media', 'fullscreen', 'web-printing']);
+
+function allowRendererPermission(url: string, permission: string): boolean {
+  return ALLOWED_RENDERER_PERMISSIONS.has(permission) && isTrustedRendererUrl(url);
+}
+
+function trayIconPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'tray-icon.png')
+    : join(app.getAppPath(), 'build', 'icon.png');
+}
 
 let mainWindow: BrowserWindow | null = null;
 let store: AppStore;
@@ -83,7 +122,8 @@ let isQuitting = false;
 let quitAfterAnnotatedExports = false;
 let autoRetentionTimer: ReturnType<typeof setInterval> | null = null;
 let muteShortcutRegistered = false;
-let fullscreenApplied = false;
+/** 上次应用的“全屏启动”设置；用于区分用户主动退出全屏和配置变化，避免反复强制全屏。 */
+let lastFullscreenSetting: boolean | undefined = undefined;
 let modelsDir: string;
 let detectQueue: Promise<unknown> = Promise.resolve();
 let visionEpoch = 0;
@@ -384,13 +424,12 @@ function setupTray(enabled: boolean): void {
   }
   if (tray) return;
   try {
-    const iconPath = app.isPackaged
-      ? join(process.resourcesPath, 'tray-icon.png')
-      : join(app.getAppPath(), 'build', 'icon.png');
+    const iconPath = trayIconPath();
     if (!existsSync(iconPath)) return;
     const image = nativeImage.createFromPath(iconPath);
     if (image.isEmpty()) return;
-    tray = new Tray(image.resize({ width: 16, height: 16 }));
+    const traySize = process.platform === 'linux' ? 22 : 16;
+    tray = new Tray(image.resize({ width: traySize, height: traySize }));
     tray.setToolTip(APP_NAME);
     tray.setContextMenu(
       Menu.buildFromTemplate([
@@ -406,7 +445,8 @@ function setupTray(enabled: boolean): void {
       ]),
     );
     tray.on('click', () => showMainWindow());
-    tray.on('double-click', () => showMainWindow());
+    // double-click 事件仅在 macOS/Windows 可用；Linux 使用 click 激活。
+    if (process.platform !== 'linux') tray.on('double-click', () => showMainWindow());
   } catch (error) {
     console.error('[main] 创建托盘失败:', error);
     tray = null;
@@ -440,26 +480,37 @@ function applyMuteShortcut(enabled: boolean): void {
 }
 
 function applyDutySettings(config: AppConfig): void {
-  try {
-    if (app.isPackaged) {
-      app.setLoginItemSettings({
-        openAtLogin: config.duty.autoLaunch === true,
-        path: process.execPath,
-        args: [],
-      });
+  if (app.isPackaged) {
+    try {
+      if (process.platform === 'linux') {
+        const result = applyLinuxAutostart({
+          enabled: config.duty.autoLaunch === true,
+          desktopName: APP_ID,
+          // AppImage runs from a temporary mount; APPIMAGE is the stable path.
+          execPath: process.env.APPIMAGE || process.execPath,
+          args: [...LINUX_AUTOSTART_ARGS],
+          appName: APP_NAME,
+        });
+        if (!result.ok) console.error('[main] 设置 Linux 登录自启失败:', result.error || result.path);
+      } else {
+        app.setLoginItemSettings({
+          openAtLogin: config.duty.autoLaunch === true,
+          path: process.execPath,
+          args: [],
+        });
+      }
+    } catch (error) {
+      console.error('[main] 设置开机自启失败:', error);
     }
-  } catch (error) {
-    console.error('[main] 设置开机自启失败:', error);
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setAlwaysOnTop(config.duty.alwaysOnTop === true);
-    if (config.duty.startFullscreen) {
-      if (!fullscreenApplied) {
-        fullscreenApplied = true;
-        mainWindow.setFullScreen(true);
-      }
-    } else {
-      fullscreenApplied = false;
+    // 配置值从 off→on 时进入全屏；用户按 F11 主动退出后，不因其他配置保存
+    // 而反复强制全屏。off→on / on→off 的切换仍会立即生效。
+    const wantsFullscreen = config.duty.startFullscreen === true;
+    if (lastFullscreenSetting === undefined || lastFullscreenSetting !== wantsFullscreen) {
+      lastFullscreenSetting = wantsFullscreen;
+      mainWindow.setFullScreen(wantsFullscreen);
     }
   }
   setupTray(config.duty.minimizeToTray === true);
@@ -954,6 +1005,8 @@ function setupIpc(): void {
 }
 
 function createWindow(): void {
+  // 新窗口重新应用 duty 配置；由调用方（启动 / activate）调用 applyDutySettings。
+  lastFullscreenSetting = undefined;
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -963,12 +1016,15 @@ function createWindow(): void {
     title: `${APP_NAME} · 汽修场地安全检测`,
     show: false,
     autoHideMenuBar: true,
+    icon: process.platform === 'linux' ? trayIconPath() : undefined,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
       spellcheck: false,
+      // 关闭到托盘后 renderer 的检测 timer 必须继续工作（无人值守）。
+      backgroundThrottling: false,
     },
   });
 
@@ -995,8 +1051,18 @@ function createWindow(): void {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainWindow?.webContents.getURL()) event.preventDefault();
   });
+  // 无菜单栏时 F11 仍可切换全屏；不抢占 Escape，避免影响弹窗/输入法关闭。
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if ((input.key === 'F11' || input.code === 'F11') && input.type === 'keyDown' && !input.isAutoRepeat) {
+      event.preventDefault();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setFullScreen(!mainWindow.isFullScreen());
+      }
+    }
+  });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  // 打包后忽略残留的 VITE_DEV_SERVER_URL，防止加载非内置页面（preload API 暴露）。
+  const devUrl = !app.isPackaged ? process.env.VITE_DEV_SERVER_URL : undefined;
   if (devUrl) {
     void mainWindow.loadURL(devUrl);
   } else {
@@ -1009,16 +1075,18 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    // 隐藏到托盘后再次点击桌面图标/再次启动，必须显示并聚焦主窗口。
+    showMainWindow();
   });
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     modelsDir = resolveModelsDir();
     store = new AppStore(resolveDataDir());
+    const permissions = tightenDataPermissions(store.dataDir);
+    if (permissions.errors.length > 0) {
+      console.warn('[main] 收紧数据目录权限时出现非致命错误:', permissions.errors.slice(0, 3).join('; '));
+    }
     auditLog = new AuditLog(store.dataDir);
     securityService = new SecurityService(store.dataDir, {
       auditLog,
@@ -1049,11 +1117,11 @@ if (!gotSingleInstanceLock) {
     visionClient = new VisionClient(modelsDir, join(__dirname, 'vision-worker.cjs'));
     rtspStream = new RtspStream();
 
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-      callback(['media', 'videoCapture', 'audioCapture'].includes(permission));
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+      callback(allowRendererPermission(wc.getURL(), permission));
     });
-    session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
-      return ['media', 'videoCapture', 'audioCapture'].includes(permission);
+    session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+      return allowRendererPermission(wc?.getURL() || requestingOrigin || '', permission);
     });
 
     setupIpc();
@@ -1063,8 +1131,20 @@ if (!gotSingleInstanceLock) {
     autoRetentionTimer = setInterval(runAutoRetention, 60 * 60 * 1000);
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+        applyDutySettings(store.loadConfig());
+      }
     });
+  }).catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[main] 启动失败:', error);
+    try {
+      dialog.showErrorBox('安修卫士启动失败', `请检查数据目录权限或配置后重试。\n${message}`);
+    } catch {
+      /* 启动早期无法弹窗时保留控制台日志 */
+    }
+    app.exit(1);
   });
 
   app.on('before-quit', (event) => {
@@ -1108,6 +1188,15 @@ if (!gotSingleInstanceLock) {
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+  });
+}
+
+// Linux 注销/关机通常发送 SIGTERM；与窗口关闭走同一套 before-quit 清理。
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    if (isQuitting) return;
+    isQuitting = true;
+    app.quit();
   });
 }
 

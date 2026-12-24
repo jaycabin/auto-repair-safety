@@ -98,7 +98,11 @@ export interface SpeechOptions {
   volume?: number;
 }
 
-/** 当前浏览器/系统可用的语音列表（Electron 中来自 Windows 语音引擎）。 */
+/**
+ * 当前浏览器/系统可用的语音列表。
+ * Linux/Electron 需要 speech-dispatcher 和可用的中文语音引擎（由主进程开启
+ * enable-speech-dispatcher 开关）；普通 Windows 使用系统语音引擎。
+ */
 export function getSpeechVoices(): SpeechSynthesisVoice[] {
   try {
     if (typeof window === 'undefined' || !window.speechSynthesis) return [];
@@ -108,12 +112,16 @@ export function getSpeechVoices(): SpeechSynthesisVoice[] {
   }
 }
 
-/** 中文语音播报；失败、语音不可用或关闭时静默降级（提示音仍在）。 */
-export function speakAlert(text: string, enabled = true, options: SpeechOptions = {}): void {
-  if (!enabled || !text) return;
+/**
+ * 中文语音播报；失败、语音不可用或关闭时静默降级（提示音仍在）。
+ * 返回值仅表示已向 speechSynthesis 提交播报，不代表系统音色一定存在；
+ * 设置页在无 voice 时会先提示用户，而不是假装试听成功。
+ */
+export function speakAlert(text: string, enabled = true, options: SpeechOptions = {}): boolean {
+  if (!enabled || !text) return false;
   try {
-    if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') return;
-    if (typeof SpeechSynthesisUtterance === 'undefined') return;
+    if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') return false;
+    if (typeof SpeechSynthesisUtterance === 'undefined') return false;
     const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'zh-CN';
@@ -133,8 +141,10 @@ export function speakAlert(text: string, enabled = true, options: SpeechOptions 
       /* 忽略 */
     }
     synth.speak(utterance);
+    return true;
   } catch {
     /* 静默降级 */
+    return false;
   }
 }
 

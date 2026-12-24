@@ -360,6 +360,7 @@ export function LivePage({
     if (!editing) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (templateOpen || cameraManagerOpen) return;
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeEditor();
@@ -390,6 +391,7 @@ export function LivePage({
       }
     };
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape' && moreRef.current?.open) {
         moreRef.current.open = false;
       }
@@ -827,6 +829,7 @@ export function LivePage({
                     value={nameInput}
                     onChange={(event) => setNameInput(event.target.value)}
                     onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                       if (event.key === 'Enter') {
                         event.preventDefault();
                         void saveCameraName();
@@ -1606,6 +1609,7 @@ export function LivePage({
                 setCameraError('');
               }}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                 if (event.key === 'Enter') {
                   event.preventDefault();
                   void handleAddCamera();
