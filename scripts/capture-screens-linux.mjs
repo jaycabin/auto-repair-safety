@@ -527,7 +527,7 @@ async function run() {
       const events = await listEventsForReport();
       return events.length >= 1 ? events : null;
     },
-    45_000,
+    60_000,
     500,
     'first real detection event',
   );
@@ -538,7 +538,7 @@ async function run() {
         const current = await listEventsForReport();
         return current.length >= 2 ? current : null;
       },
-      12_000,
+      20_000,
       500,
       'second real detection event',
     );
@@ -688,6 +688,7 @@ async function run() {
     '07-zones.png',
     '08-settings.png',
     '10-reports.png',
+    '13-camera-manager.png',
     '14-rules-extended.png',
   ]) {
     check(`required Linux screenshot ${required}`, capturedNames.has(required));
