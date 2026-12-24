@@ -51,6 +51,8 @@ extraResources:
       - "README.md"
   - from: build/icon.png
     to: tray-icon.png
+  - from: build/icon.png
+    to: icon.png
 
 # The UI is Chinese; keep the Electron zh-CN locale plus en-US fallback and
 # drop the other locale packs to trim the bundle.

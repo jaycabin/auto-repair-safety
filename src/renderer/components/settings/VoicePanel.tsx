@@ -113,6 +113,11 @@ export function VoicePanel({
           ))}
         </select>
       </label>
+      {voices.length === 0 ? (
+        <p className="setting-note" role="status">
+          系统未检测到语音音色，仅提示音可用
+        </p>
+      ) : null}
 
       <SliderRow
         label="语速"

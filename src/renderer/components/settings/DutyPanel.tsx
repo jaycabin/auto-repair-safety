@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ArrowUpToLine, Keyboard, Maximize2, Minimize2, Power, RefreshCw } from 'lucide-react';
-import type { AppConfig, DutySettings } from '../../../shared/types';
+import { ArrowUpToLine, Info, Keyboard, Maximize2, Minimize2, Power, RefreshCw } from 'lucide-react';
+import type { AppConfig, DutySettings, PlatformCapabilities } from '../../../shared/types';
 import type { ToastKind } from '../../appTypes';
 import { Toggle } from '../ui';
 
@@ -30,10 +30,14 @@ export function DutyPanel({
   config,
   saveConfig,
   notify,
+  capabilities,
+  platform,
 }: {
   config: AppConfig;
   saveConfig: (next: AppConfig) => Promise<AppConfig>;
   notify: (kind: ToastKind, message: string) => void;
+  capabilities?: PlatformCapabilities;
+  platform?: string;
 }) {
   const [busyKey, setBusyKey] = useState<keyof DutySettings | null>(null);
   const [rotateDraft, setRotateDraft] = useState(String(config.duty.rotateSec));
@@ -68,6 +72,27 @@ export function DutyPanel({
       notify('error', `保存设置失败：${error instanceof Error ? error.message : String(error)}`);
     }
   };
+
+  /* 只显示与当前生效设置相关且确实不可用的平台状态；正常时不占位置。 */
+  const notes: string[] = [];
+  if (config.duty.minimizeToTray && capabilities && !capabilities.trayActive) {
+    notes.push('托盘不可用，关闭窗口将直接退出');
+  }
+  if (config.duty.muteShortcut && capabilities && !capabilities.muteShortcut) {
+    notes.push(
+      capabilities.sessionType === 'wayland'
+        ? '全局快捷键未注册（Wayland 会话）'
+        : '全局快捷键未注册，可能被其他程序占用',
+    );
+  }
+  if (
+    platform === 'linux' &&
+    capabilities?.sessionType === 'wayland' &&
+    config.duty.minimizeToTray &&
+    capabilities.trayActive
+  ) {
+    notes.push('Wayland 会话下托盘取决于桌面环境');
+  }
 
   return (
     <section className="sheet reveal" style={{ '--i': 2 } as CSSProperties} aria-label="值班与窗口">
@@ -130,6 +155,16 @@ export function DutyPanel({
           <kbd>Shift</kbd>
           <span>+</span>
           <kbd>M</kbd>
+        </div>
+      ) : null}
+      {notes.length ? (
+        <div className="duty-notes">
+          {notes.map((note) => (
+            <p key={note} className="setting-note" role="status">
+              <Info size={13} aria-hidden="true" />
+              <span>{note}</span>
+            </p>
+          ))}
         </div>
       ) : null}
     </section>

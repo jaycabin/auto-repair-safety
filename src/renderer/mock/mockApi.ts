@@ -383,6 +383,12 @@ export function createMockApi(): MockAutoRepairApi {
         ],
         disclaimer:
           '本系统只做“检测 + 提醒 + 留证”，不自动处罚、不替代现场安全管理。公开模型未在汽修场地训练验证，输出仅供现场人员复核参考，不能作为处罚或事故责任认定的依据。演示模式使用合成画面与模拟事件，不代表真实检测效果。',
+        capabilities: {
+          autostart: 'unsupported',
+          trayActive: false,
+          muteShortcut: true,
+          sessionType: null,
+        },
       };
     },
 

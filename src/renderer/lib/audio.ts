@@ -98,7 +98,10 @@ export interface SpeechOptions {
   volume?: number;
 }
 
-/** 当前浏览器/系统可用的语音列表（Electron 中来自 Windows 语音引擎）。 */
+/**
+ * 当前浏览器/系统可用的语音列表。Windows/macOS 来自系统语音引擎；
+ * Linux 需要 speech-dispatcher 等系统语音服务，缺失时返回空数组，仅提示音可用。
+ */
 export function getSpeechVoices(): SpeechSynthesisVoice[] {
   try {
     if (typeof window === 'undefined' || !window.speechSynthesis) return [];

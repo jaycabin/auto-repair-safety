@@ -53,9 +53,24 @@ import { StorageService } from './storage';
 import { ClipRecorder } from './clipRecorder';
 import { NotificationService } from './notifications';
 import type { NotificationDispatchResult } from './notifications';
+import { applyLinuxAutostart } from './linuxAutostart';
+
+function linuxSessionType(): string | null {
+  if (process.platform !== 'linux') return null;
+  const type = process.env.XDG_SESSION_TYPE?.trim().toLowerCase();
+  if (type) return type;
+  if (process.env.WAYLAND_DISPLAY) return 'wayland';
+  if (process.env.DISPLAY) return 'x11';
+  return null;
+}
 
 app.setName('AutoRepairGuard');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Wayland 下全局快捷键没有 X11 抓键能力；Electron 可通过 xdg-desktop-portal 的
+// GlobalShortcuts 接口注册（需桌面门户支持，失败时仍按不可用降级）。
+if (process.platform === 'linux' && linuxSessionType() === 'wayland') {
+  app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
+}
 
 let mainWindow: BrowserWindow | null = null;
 let store: AppStore;
@@ -87,6 +102,24 @@ function resolveModelsDir(): string {
   if (process.env.AR_MODELS_DIR) return resolve(process.env.AR_MODELS_DIR);
   if (app.isPackaged) return join(process.resourcesPath, 'models');
   return join(app.getAppPath(), 'models');
+}
+
+/**
+ * 托盘与窗口图标。Linux 打包后是 resources/icon.png；Windows 额外资源也带上，
+ * 开发时回退到 build/icon.png（256px）。缺图标时返回 null，由调用方降级。
+ */
+function resolveAppIconFile(preferTray = false): string | null {
+  const packagedCandidates = preferTray
+    ? ['tray-icon.png', 'icon.png']
+    : ['icon.png', 'tray-icon.png'];
+  if (app.isPackaged) {
+    for (const name of packagedCandidates) {
+      const file = join(process.resourcesPath, name);
+      if (existsSync(file)) return file;
+    }
+  }
+  const devFile = join(app.getAppPath(), 'build', 'icon.png');
+  return existsSync(devFile) ? devFile : null;
 }
 
 function modelInfos(): AppInfo['models'] {
@@ -337,13 +370,13 @@ function setupTray(enabled: boolean): void {
   }
   if (tray) return;
   try {
-    const iconPath = app.isPackaged
-      ? join(process.resourcesPath, 'tray-icon.png')
-      : join(app.getAppPath(), 'build', 'icon.png');
-    if (!existsSync(iconPath)) return;
+    const iconPath = resolveAppIconFile(true);
+    if (!iconPath) return;
     const image = nativeImage.createFromPath(iconPath);
     if (image.isEmpty()) return;
-    tray = new Tray(image.resize({ width: 16, height: 16 }));
+    // Linux 的 AppIndicator/StatusNotifier 使用约 22px 的小图标；Windows 托盘用 16px。
+    const traySize = process.platform === 'linux' ? 22 : 16;
+    tray = new Tray(image.resize({ width: traySize, height: traySize }));
     tray.setToolTip(APP_NAME);
     tray.setContextMenu(
       Menu.buildFromTemplate([
@@ -395,11 +428,29 @@ function applyMuteShortcut(enabled: boolean): void {
 function applyDutySettings(config: AppConfig): void {
   try {
     if (app.isPackaged) {
-      app.setLoginItemSettings({
-        openAtLogin: config.duty.autoLaunch === true,
-        path: process.execPath,
-        args: [],
-      });
+      if (process.platform === 'linux') {
+        // Linux：XDG autostart。AppImage 下必须写 AppImage 自身的路径，而不是
+        // 每次挂载在 /tmp/.mount_* 下的临时可执行文件；若用户以 --no-sandbox
+        // 启动 AppImage，自启也带上同一参数以便开机后能正常起来。
+        const appImage = process.env.APPIMAGE?.trim();
+        const args =
+          appImage && process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : [];
+        const result = applyLinuxAutostart(config.duty.autoLaunch === true, {
+          execPath: appImage || process.execPath,
+          args,
+        });
+        if (!result.ok) {
+          console.warn('[main] 设置 Linux 开机自启失败:', result.error);
+        } else if (config.duty.autoLaunch && result.changed) {
+          console.log('[main] 已写入 Linux 开机自启:', result.path);
+        }
+      } else {
+        app.setLoginItemSettings({
+          openAtLogin: config.duty.autoLaunch === true,
+          path: process.execPath,
+          args: [],
+        });
+      }
     }
   } catch (error) {
     console.error('[main] 设置开机自启失败:', error);
@@ -432,6 +483,18 @@ function setupIpc(): void {
       models: modelInfos(),
       disclaimer:
         '当前为公开模型演示基线，未使用汽修现场数据训练或验证；检测结果仅供参考，不应用于处罚或事故责任认定。遮挡、逆光、远距离或人员过小会显示“无法判定”。',
+      capabilities: {
+        autostart: !app.isPackaged
+          ? 'unsupported'
+          : process.platform === 'linux'
+            ? 'xdg-autostart'
+            : process.platform === 'win32' || process.platform === 'darwin'
+              ? 'login-item'
+              : 'unsupported',
+        trayActive: Boolean(tray),
+        muteShortcut: muteShortcutRegistered,
+        sessionType: linuxSessionType(),
+      },
     };
   });
 
@@ -846,6 +909,7 @@ function createWindow(): void {
     minWidth: 1180,
     minHeight: 760,
     backgroundColor: '#0b0f14',
+    icon: resolveAppIconFile() ?? undefined,
     title: `${APP_NAME} · 汽修场地安全检测`,
     show: false,
     autoHideMenuBar: true,
@@ -895,10 +959,9 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    // 包括隐藏到托盘后的再次启动：只调用 focus() 不会让隐藏窗口显示，
+    // 因此统一走 showMainWindow()（Linux 上托盘不可见时用户也能借此找回窗口）。
+    showMainWindow();
   });
 
   app.whenReady().then(() => {
