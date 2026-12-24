@@ -1,20 +1,41 @@
 # 安修卫士 · AutoRepair Guard
 
 [![Build Windows EXE](https://github.com/jaycabin/auto-repair-safety/actions/workflows/build-windows.yml/badge.svg)](https://github.com/jaycabin/auto-repair-safety/actions/workflows/build-windows.yml)
+[![Build Linux (Ubuntu)](https://github.com/jaycabin/auto-repair-safety/actions/workflows/build-linux.yml/badge.svg)](https://github.com/jaycabin/auto-repair-safety/actions/workflows/build-linux.yml)
 
-> 汽修/检测场地人员安全智能检测与提醒系统 — Windows 桌面应用（Electron）
+> 汽修/检测场地人员安全智能检测与提醒系统 — Windows / Ubuntu 桌面应用（Electron）
 >
 > 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
-> **当前版本：v1.2.0** · 2026-12-23（[功能扩展-v1.2](docs/功能扩展-v1.2.md) · [v1.2 验收报告](docs/verification/v1.2验收报告.md)）：新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾 7 条默认关闭的扩展规则、场景级事件、场景框与标注视频导出；T5 独立验收通过（25 文件 / 321 项测试、61/61 实机检查、3× 录制复验与 Windows 打包）。
+> **当前版本：v1.2.1 · Ubuntu 移植** · 2026-12-24（[Ubuntu移植说明](docs/Ubuntu移植说明.md)）：新增 Ubuntu 22.04/24.04 x64 的 `.deb` 与 AppImage 构建、XDG 开机自启、`desktopName` 桌面身份、数据目录 0700/0600 隐私权限、speech-dispatcher 语音/媒体/IME/PIN 适配；Ubuntu 构建与 24.04 安装包冒烟/实机截图：[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)；Windows v1.2.1 回归构建：[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)（均全部步骤成功；27 文件 / 329 项测试）。
+>
+> **v1.2.0 功能扩展** · 2026-12-23（[功能扩展-v1.2](docs/功能扩展-v1.2.md) · [v1.2 验收报告](docs/verification/v1.2验收报告.md)）：新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾 7 条默认关闭的扩展规则、场景级事件、场景框与标注视频导出；T5 独立验收通过（25 文件 / 321 项测试、61/61 实机检查、3× 录制复验与 Windows 打包）。
 >
 > **v1.0.0 + v1.1 功能扩展** · 2026-12-22（[功能规划](docs/功能规划-v1.1.md) · [v1.1 验收报告](docs/v1.1验收报告.md) · [Lucian动效补充](docs/Lucian动效补充.md)）：1–13 项功能全部落地，新增「报表」页：提醒策略、事件批量/撤销/快捷键、留存与备份、无人值守与画面健康、事件前后短视频、多工位切换与轮巡、时段规则、误报样本库、区域编辑升级、PIN 与操作审计、行为规则与模型档位、Webhook 通知 · 最终 Windows 构建：[run #51079780772](https://github.com/jaycabin/auto-repair-safety/actions/runs/51079780772)（全部步骤成功） · [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍为初版界面构建
 
-安修卫士在单台 Windows 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。v1.2 新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾检测与标注视频导出。
+安修卫士在单台 Windows 或 Ubuntu 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。v1.2 新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾检测与标注视频导出；v1.2.1 支持 Ubuntu 22.04/24.04 x64。
 
 2026-12-22 使用 [Taste Skill 2.6](https://github.com/Leonxlnx/taste-skill) 完成浅色“日光安全值班台”视觉，并按“每页只做一件事”重构页面：**总览**只做值班大屏，**实时画面**只负责完整画面与实时框线，告警处理集中到**事件中心**，配置在**规则与区域**和**系统设置**。功能、检测逻辑与数据契约保持不变。结构、动效与验证见[页面重构](docs/页面重构.md)，第一轮视觉记录见[页面重设计](docs/页面重设计.md)。随后全局安装 [Lucian UX/UI Prompt 1.2.0](https://github.com/Seokwoooo/lucian-uxui)，把 #009 Rolling label button 移植为实时画面的开始/停止监测按钮、#426 Stats 移植为总览 KPI 的逐位里程表；安装、适配与验证见[Lucian动效补充](docs/Lucian动效补充.md)。
 
 > ⚠️ **演示基线声明**：当前使用公开预训练模型，**没有使用汽修现场数据训练或验证**。检测结果仅用于安全提示和演示，不应用于处罚、事故责任认定或替代现场安全管理。查看[最终总方案](docs/最终总方案.md)了解范围、验收口径和风险边界。
+
+## Ubuntu 24.04 实机验证与截图（v1.2.1）
+
+**打包后的真实应用**：Ubuntu 22.04 构建的 deb 与 AppImage 在 **Ubuntu 24.04** 上安装/解包后实际启动（Xvfb X11 + 真实本地视频 + 真实 ONNX，`--no-sandbox` 以适配合成 CI 环境）。deb 与 AppImage 冒烟均 **PASS**；真实 ONNX 生成 2 条“闯入禁区”事件；14 张 1439×899 实机截图；页面/控制台/主进程错误均为 0。记录与截图见 [Ubuntu 移植说明](docs/Ubuntu移植说明.md) 与 [docs/screenshots/ubuntu-24.04/](docs/screenshots/ubuntu-24.04/)。
+
+| 规则与区域（含 7 条扩展检测） | 扩展检测（实验性） |
+|---|---|
+| ![Ubuntu 规则](docs/screenshots/ubuntu-24.04/06-rules.png) | ![Ubuntu 扩展规则](docs/screenshots/ubuntu-24.04/14-rules-extended.png) |
+
+| 事件中心（真实禁区事件） | 报表 |
+|---|---|
+| ![Ubuntu 事件中心](docs/screenshots/ubuntu-24.04/05-events.png) | ![Ubuntu 报表](docs/screenshots/ubuntu-24.04/10-reports.png) |
+
+| 系统设置 | 区域编辑 |
+|---|---|
+| ![Ubuntu 设置](docs/screenshots/ubuntu-24.04/08-settings.png) | ![Ubuntu 区域编辑](docs/screenshots/ubuntu-24.04/11-zone-editor.png) |
+
+更多：实时画面、More 面板、总览待机/监控、时段编辑、区域页、完整设置长图、工位管理；实机冒烟报告与截图采集报告在 `docs/verification/ubuntu-24.04/`。
 
 ## v1.2 扩展检测与标注视频导出（2026-12-23）
 
@@ -60,7 +81,7 @@
 
 更多实机截图：`docs/screenshots/v1.1-real/`（总览待机/监控、实时画面、More 面板、站点页 9 条规则、时段编辑、区域页、完整设置长图）；完整报告 [v1.1 实机截图报告](docs/verification/v1.1-capture-report.txt)。演示/浏览器模式补充截图（批量撤销、通知、安全锁、移动端等）：`docs/screenshots/v1.1/`。
 
-**范围说明**：本轮为多工位管理 + 切换 + 轮巡，不含同时 2–4 路并发推理与同屏多画面；行为规则与画面健康阈值未经现场数据校准；扩展 PPE（手套/护目镜/口罩/安全鞋）未接入模型；未做代码签名、自动更新、跨镜追踪、人脸识别与连续录像。Windows 打包成功并完成 packaged 冒烟；托盘/自启/快捷键、真实 RTSP 与真实短视频播放仍需在 Windows 现场确认（见[v1.1 验收报告](docs/v1.1验收报告.md)）。
+**范围说明**：v1.1 为多工位管理 + 切换 + 轮巡，不含同时 2–4 路并发推理与同屏多画面；行为规则、画面健康与 v1.2 扩展规则（护目镜/手套/口罩/人数/车辆/火焰/烟雾）均为启发式基线，未经现场数据校准，默认关闭需人工复核，不宣称准确率；不含扩展 PPE 专用模型、代码签名、自动更新、跨镜追踪、人脸识别与连续录像。Windows 打包成功并完成 packaged 冒烟；托盘/自启/快捷键、真实 RTSP 与真实短视频播放仍需在 Windows 现场确认（见[v1.1 验收报告](docs/v1.1验收报告.md)）。Ubuntu 移植的安装、自启、权限与限制见[Ubuntu移植说明](docs/Ubuntu移植说明.md)。
 
 ---
 
@@ -106,8 +127,8 @@
 
 | 文件 | 说明 |
 |---|---|
-| `release/AutoRepairGuard-Setup-1.0.0.exe` | NSIS 安装版，推荐 |
-| `release/AutoRepairGuard-1.0.0-portable.exe` | 便携版，解压即用（首次启动稍慢） |
+| `release/AutoRepairGuard-Setup-1.2.1.exe` | NSIS 安装版，推荐（Actions artifact；Release 尚未更新） |
+| `release/AutoRepairGuard-1.2.1-portable.exe` | 便携版（Actions artifact） |
 | `release/SHA256SUMS.txt` | 校验和 |
 | `release/vc_redist.x64.exe` | Microsoft Visual C++ 2015–2022 x64 运行库（仅在检测组件加载失败时安装） |
 
@@ -116,7 +137,21 @@
 - 构建产物下载：推荐直接使用 [v1.0.0 Release](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)（公开直链，含安装版、便携版、校验和、VC++ 运行库与使用说明）；也可在 Actions 运行页下载 artifact `AutoRepairGuard-Windows-x64`（下载 artifact 时 GitHub 可能要求登录）。
 - 本构建**未做代码签名**，首次运行 Windows SmartScreen 可能提示“未知发布者”；请核对 SHA256 后运行。正式对外分发前建议采购代码签名证书。
 - 用 GitHub Actions 的构建记录和产物链接见 [docs/BUILD.md](docs/BUILD.md)。
-- **界面说明**：v1.1 功能扩展版 exe 在 Actions run [#51079780772](https://github.com/jaycabin/auto-repair-safety/actions/runs/51079780772) 的 artifact `AutoRepairGuard-Windows-x64` 中（不自动覆盖 Release）；[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍是初版界面构建。按“先不用发产物”的要求，本轮不下载、不发送也不替换发布资产。
+- **界面说明**：v1.2.1 的 Windows 构建在 Actions run [#51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926) 的 artifact `AutoRepairGuard-Windows-x64`（含 `AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS.txt`）；Ubuntu 构建在 run [#51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843) 的 artifact `AutoRepairGuard-Linux-x64`。两者均不自动覆盖 [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)（仍是初版界面构建）。按“先不用发产物”的要求，本轮不下载、不发送也不替换发布资产。
+
+### Ubuntu 22.04 / 24.04 x64
+
+Linux 产物由 Actions 在 `ubuntu-22.04` 构建，并在 `ubuntu-24.04` 上安装 deb 实跑验证；artifact 名 **`AutoRepairGuard-Linux-x64`**（[Build Linux (Ubuntu) 运行页](https://github.com/jaycabin/auto-repair-safety/actions/workflows/build-linux.yml)）。
+
+| 文件 | 说明 |
+|---|---|
+| `auto-repair-guard-1.2.1-amd64.deb` | **推荐**：`sudo apt install ./auto-repair-guard-1.2.1-amd64.deb`，从“安修卫士”应用菜单或 `auto-repair-guard` 启动 |
+| `auto-repair-guard-1.2.1-x86_64.AppImage` | 便携版；无 FUSE 或受限环境可用 `APPIMAGE_EXTRACT_AND_RUN=1` 运行 |
+| `SHA256SUMS.txt` | 两个 Linux 产物的 SHA-256 |
+
+- 支持：Ubuntu 22.04/24.04 LTS x64；依赖与安装、Wayland/X11、开机自启路径、数据目录与已知限制见 [Ubuntu移植说明](docs/Ubuntu移植说明.md)。
+- 未做代码签名；Linux 上无需 Windows 的 VC++ 运行库。Webhook 通知、ONNX 推理、短视频/标注视频转码与 Windows 使用同一代码路径。
+- 本轮实机验证的 Ubuntu 24.04 结果、实机截图与构建记录见下方 **Ubuntu 构建与实机验证** 及 `docs/screenshots/ubuntu-24.04/`。
 
 ### 首次启动
 
@@ -127,7 +162,7 @@
    - **RTSP**：输入 `rtsp://用户名:密码@IP:554/...`，点击连接（需要网络可达）。
 3. 点击右上角“开始监测”。画面出现人员框、精简状态标签与区域覆盖层；完整检测明细在事件快照与详情中查看。
 4. 可选：在实时画面点击“编辑区域”，可选多边形/矩形，点击或拖动绘制；拖动顶点或方向键微调，可开关 5% 网格吸附；支持模板保存/应用与 JSON 导入导出；保存后区域立即生效。
-5. 在“规则与区域”开关 9 条规则（含默认关闭的奔跑/睡岗/攀爬/疑似吸烟）、为规则/区域设置生效时段（全天/白班/夜班/自定义），在“高级检测参数”调整灵敏度、分析帧率与模型档位（标准/轻量/行为）；区域启停与删除在“区域”页签。
+5. 在“规则与区域”开关 9 条基础规则与 7 条扩展检测（护目镜/手套/口罩/人数/车辆/火焰/烟雾，均默认关闭）、为规则/区域设置生效时段（全天/白班/夜班/自定义），在“高级检测参数”调整灵敏度、分析帧率与模型档位（标准/轻量/行为）；区域启停与删除在“区域”页签。Ubuntu 上数据目录为 `~/.config/AutoRepairGuard/`，自启条目为 `~/.config/autostart/com.jaycabin.autorepairguard.desktop`，详见 [Ubuntu移植说明](docs/Ubuntu移植说明.md)。
 6. 在“事件中心”检索、筛选、批量确认/误报、撤销（5 秒）、按当前筛选导出；查看快照/短视频、写复核备注、加入误报样本；支持 J/K、C/F、`/`、`?`、Esc。
 7. 在“报表”按今日/本周/自定义查看 KPI、趋势、按规则/工位统计，导出 CSV 或打印。
 8. 在“系统设置”调整提醒策略（音色/语速/音量/只播高优先级/重复提醒/免打扰）、值班与窗口（自启/托盘/置顶/全屏/静音快捷键/多工位轮巡及间隔）、留存与备份、样本库、通知集成（企业微信/钉钉/飞书/通用 Webhook，默认关闭）、管理 PIN 与操作记录。必要的许可、隐私与免责声明在页面底部折叠区。
@@ -158,7 +193,7 @@
 **已知限制（务必阅读）**
 
 - 公开模型未在汽修车间验证：反光背心样式、车下作业、夜间红外/逆光、遮挡、远距离、多人重叠都可能降低准确率或产生误报；
-- v1.1 奔跑/睡岗/攀爬/疑似吸烟为保守启发式，**默认关闭**，无现场数据校准，需开启后实地观察并人工复核；手套、护目镜、口罩、安全鞋等扩展 PPE 模型**未内置**（候选权重存在 AGPL 上游/数据许可不明/仅有正类等问题）；
+- v1.1 奔跑/睡岗/攀爬/疑似吸烟与 v1.2 护目镜/手套/口罩/人数/车辆/火焰/烟雾均为保守启发式，**默认关闭**，无现场数据校准，需开启后实地观察并人工复核；护目镜/手套/口罩**无专用 PPE 模型**（v1.2 为姿态/覆盖启发式），安全鞋未实现；候选权重存在 AGPL 上游、数据许可不明、仅有正类等问题，不伪造准确率；
 - 姿态为启发式规则，“坐/蹲”等细分状态仅供参考；跌倒输出“疑似”，必须人工确认；
 - 系统不做人员身份识别，同一区域所有人员按相同规则提醒；如顾客会进入作业区，建议加物理隔离或二期引入工牌/人工确认；
 - v1.1 支持最多 4 个工位、切换与轮巡，**不含同时多路并发推理与同屏多画面**；RTSP 依赖相机编码格式和网络，实际以现场为准；
@@ -219,6 +254,14 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - Windows 冒烟测试（Playwright Electron）如环境允许会运行；细节见 [docs/BUILD.md](docs/BUILD.md)；
 - 最终运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 查看最近 run（[#51038727067](https://github.com/jaycabin/auto-repair-safety/actions/runs/51038727067)）→ 下载 artifacts 或查看步骤日志。
 - 仓库已设为公开：原私有仓库的 GitHub Actions 被账号账单/额度拦截，公开仓库使用标准 runner 可正常构建；代码与模型均来自公开来源、未包含敏感数据或凭证。
+
+### v1.2.1 Ubuntu 移植构建与实机验证（Actions run #51576140843 / Windows #51576140926）
+
+- **Linux 构建**（`ubuntu-22.04`）：npm ci → typecheck → 单测（27 文件 / 329 项）→ `vision:check` → renderer/Electron 构建 → `electron-builder --linux deb AppImage --x64` → 产物校验与 SHA256 → 上传 `AutoRepairGuard-Linux-x64`。全部成功。
+- **Ubuntu 24.04 实机验证**（`ubuntu-24.04`，下载同一 artifact）：apt 安装 `auto-repair-guard-1.2.1-amd64.deb` → Xvfb 下启动安装后的 `/opt/安修卫士/auto-repair-guard` → 真实 ONNX 检测（`persons=3`，IPC 往返约 1.4s）→ 4 个页面导航 → 无 pageerror；**deb 冒烟 PASS**。AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同一组真实检测，**AppImage 冒烟 PASS**。全部成功。
+- **Ubuntu 24.04 实机截图**：真实视频 + 种子区域产生 2 条“闯入禁区”事件；采集 **14 张** 1439×899 截图（总览待机/监控、实时、More、事件、规则、扩展检测、区域、时段编辑、报表、设置长图、区域编辑、工位管理）；全部必需截图检查通过，page/console/main 错误均为 0。截图 `docs/screenshots/ubuntu-24.04/`；报告 `docs/verification/ubuntu-24.04/`。
+- **Windows 回归**（`windows-latest`，run #51576140926，提交 `e74f767`）：typecheck、329 项测试、renderer/Electron 构建、dev 冒烟、NSIS + portable 打包、产物校验、packaged 冒烟均成功；artifact `AutoRepairGuard-Windows-x64` 含 `AutoRepairGuard-Setup-1.2.1.exe`（182.3 MB）、`AutoRepairGuard-1.2.1-portable.exe`（165.8 MB）、`SHA256SUMS.txt`。Linux 改动未破坏 Windows 构建。
+- **未替换 Release、未发送 QQ**；本仓库仍以 Actions artifact 交付。
 
 ### v1.1 功能扩展构建验证（Actions run #51079780772）
 
@@ -294,6 +337,9 @@ v1.1 已交付：企业微信/钉钉/飞书/通用 Webhook 通知、分时段/�
 
 ## 相关文档
 
+- [Ubuntu 移植说明（v1.2.1）](docs/Ubuntu移植说明.md)
+- [Ubuntu 24.04 实机截图](docs/screenshots/ubuntu-24.04/)
+- [Ubuntu 24.04 冒烟与截图报告](docs/verification/ubuntu-24.04/)
 - [最终总方案（v1.0 定稿）](docs/最终总方案.md)
 - [功能规划 v1.1（1–13 项，全部纳入）](docs/功能规划-v1.1.md)
 - [v1.2 功能扩展：扩展检测、场景框与标注视频导出](docs/功能扩展-v1.2.md)

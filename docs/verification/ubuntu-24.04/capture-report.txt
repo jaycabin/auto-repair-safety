@@ -1,0 +1,85 @@
+# Real Linux app screenshot capture
+
+- Result: PASS
+- Label: ubuntu-24-04
+- Started: 2026-12-24T11:37:11.126Z
+- Finished: 2026-12-24T11:37:41.292Z
+- Executable: /opt/安修卫士/auto-repair-guard
+- Requested executable: /usr/bin/auto-repair-guard
+- Platform: linux/x64; display: :99
+- Launch args: ["--no-sandbox","--ozone-platform=x11","--disable-gpu","--disable-dev-shm-usage"]
+- AppImage extract-and-run: no
+- AR_DATA_DIR: /home/runner/work/auto-repair-safety/auto-repair-safety/test-results/capture-data-linux-ubuntu-24-04
+- XDG_CONFIG_HOME: /home/runner/work/auto-repair-safety/auto-repair-safety/test-results/capture-profile-linux-ubuntu-24-04/config
+- Video: /home/runner/work/auto-repair-safety/auto-repair-safety/tests/fixtures/sample-ppe-loop.webm (1879235 bytes)
+- Window title: "值班总览 · 安修卫士"
+- Viewport: {"before":{"width":1439,"height":899,"devicePixelRatio":1},"after":{"width":1439,"height":899,"devicePixelRatio":1},"mode":"window","resized":true}
+- Events observed: 2
+
+## Screenshots
+- 01-overview-idle.png — 1439x899, 31 KB
+- 02-live-running.png — 1439x899, 900 KB
+- 11-zone-editor.png — 1439x899, 939 KB
+- 03-live-more.png — 1439x899, 811 KB
+- 04-overview-monitoring.png — 1439x899, 82 KB
+- 05-events.png — 1439x899, 453 KB
+- 06-rules.png — 1439x899, 93 KB
+- 12-schedule-editor.png — 1439x899, 105 KB
+- 14-rules-extended.png — 1439x899, 169 KB
+- 07-zones.png — 1439x899, 49 KB
+- 10-reports.png — 1439x899, 62 KB
+- 08-settings.png — 1439x899, 57 KB
+- 09-settings-full.png — 1428x2946 (full page), 217 KB
+- 13-camera-manager.png — 1439x899, 69 KB
+
+## Checks
+- [x] packaged app launched in real Electron mode — title="值班总览 · 安修卫士", api=true
+- [x] demo badge absent (real mode)
+- [x] real ONNX rule events generated — 2 event(s)
+- [x] zone editor opens from live page and closes cleanly — bars=0
+- [x] overview shows live alert state
+- [x] schedule editor opens on rule row
+- [x] v1.2 extended rules section visible — 护目镜/手套/口罩/人数/车辆/火焰/烟雾
+- [x] seeded zones visible on zones tab
+- [x] reports page summarizes real events
+- [x] workstation manager adds a second station — 1 号工位 / 2 号工位
+- [x] event store persisted after capture — 2 event(s)
+- [x] required Linux screenshot 02-live-running.png
+- [x] required Linux screenshot 05-events.png
+- [x] required Linux screenshot 06-rules.png
+- [x] required Linux screenshot 07-zones.png
+- [x] required Linux screenshot 08-settings.png
+- [x] required Linux screenshot 10-reports.png
+- [x] required Linux screenshot 13-camera-manager.png
+- [x] required Linux screenshot 14-rules-extended.png
+- [x] screenshots captured — 14 files
+- [x] no uncaught page errors — 0
+
+## Events (from the running app)
+- [open] zone / 闯入禁区 / 检测到人员进入禁区「检测线入口」，请立即离开 / track 2 / 2026-12-24T11:37:17.170Z / snapshot=evt-1798112237170-0ccc445a.jpg
+- [open] zone / 闯入禁区 / 检测到人员进入禁区「检测线入口」，请立即离开 / track 3 / 2026-12-24T11:37:17.170Z / snapshot=evt-1798112237170-82396f59.jpg
+
+## Notes
+- (none)
+
+## Errors
+- pageErrors: 0
+- consoleErrors: 0
+- mainConsoleErrors: 0
+
+### Main process stderr (tail)
+```
+d types are "tcp" and on UNIX "unix")
+[3666:1224/113737.764818:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3666:1224/113737.764846:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3666:1224/113737.764854:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3666:1224/113738.135025:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3666:1224/113738.135158:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3666:1224/113738.135191:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3666:1224/113738.135253:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3666:1224/113740.815598:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3666:1224/113740.815625:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3666:1224/113740.815662:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3666:1224/113740.815679:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+
+```

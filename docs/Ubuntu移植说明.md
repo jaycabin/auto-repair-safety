@@ -1,0 +1,102 @@
+# Ubuntu 移植说明（v1.2.1）
+
+- 日期：2026-12-24
+- 版本：安修卫士 **v1.2.1**（含 v1.2 扩展检测、场景框、标注视频导出；Windows 与 Ubuntu 共用业务代码）
+- 目标环境：**Ubuntu 22.04 LTS x64 / Ubuntu 24.04 LTS x64**（官方 Actions 构建在 `ubuntu-22.04` 上完成；安装包在 `ubuntu-24.04` 上安装并运行验证，见第 5 节）
+- 构建/工作流：`.github/workflows/build-linux.yml`；Windows 工作流保持 `.github/workflows/build-windows.yml`
+- 不自动替换 [Release](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)，也不向 QQ 发送产物。
+
+## 1. 安装与启动
+
+Linux 产物在 GitHub Actions artifact **`AutoRepairGuard-Linux-x64`** 中（run 见 README 的 Ubuntu 构建记录；下载 artifact 时 GitHub 可能要求登录）：
+
+| 文件 | 说明 |
+|---|---|
+| `auto-repair-guard-1.2.1-amd64.deb` | **推荐**。`sudo apt install ./auto-repair-guard-1.2.1-amd64.deb`，随后从应用菜单「安修卫士」或终端 `auto-repair-guard` 启动。 |
+| `auto-repair-guard-1.2.1-x86_64.AppImage` | 便携版。`chmod +x` 后直接运行。 |
+| `SHA256SUMS.txt` | 以上两个文件的 SHA-256 校验和（同目录）。 |
+
+```bash
+# 推荐：deb
+sudo apt install ./auto-repair-guard-1.2.1-amd64.deb
+auto-repair-guard
+
+# AppImage
+chmod +x auto-repair-guard-1.2.1-x86_64.AppImage
+./auto-repair-guard-1.2.1-x86_64.AppImage
+# 若系统无 FUSE 2，或 24.04 AppArmor 限制下启动异常：
+APPIMAGE_EXTRACT_AND_RUN=1 ./auto-repair-guard-1.2.1-x86_64.AppImage
+# 沙箱被环境限制时的临时回退（降低隔离，仅排障/受控环境使用）：
+APPIMAGE_EXTRACT_AND_RUN=1 ./auto-repair-guard-1.2.1-x86_64.AppImage --no-sandbox
+```
+
+- 应用以普通用户运行；**不要用 root/sudo 启动**。
+- deb 安装会创建 `/opt/安修卫士/auto-repair-guard`、`/usr/bin/auto-repair-guard`、应用菜单条目 `com.jaycabin.autorepairguard.desktop` 及 hicolor 图标。若应用菜单未刷新，可注销重登或运行 `update-desktop-database`。
+- 安装/启动依赖由 deb 声明（含 GTK3、NSS、GBM、libasound、libcups、Noto CJK 字体等；`libayatana-appindicator3-1`、`speech-dispatcher` 为推荐项）。
+- **未做代码签名**（与 Windows 相同）；下载后请用 `sha256sum -c SHA256SUMS.txt` 校验。
+- 中文字体：deb 依赖 `fonts-noto-cjk`；AppImage 用户若缺少中文字体，请安装 `fonts-noto-cjk`。
+- 首次打开若语音不可用，请安装 `speech-dispatcher` 及中文语音引擎；否则提示音仍可正常使用（见第 3 节）。
+
+## 2. 数据目录与跨平台迁移
+
+| 项目 | Ubuntu 位置 |
+|---|---|
+| 配置、事件、快照、短视频、样本、PIN、审计、标注导出缓存 | `~/.config/AutoRepairGuard/`（`app.getPath('userData')`；可用 `AR_DATA_DIR` 覆盖） |
+| 开机自启条目 | `~/.config/autostart/com.jaycabin.autorepairguard.desktop`（或 `$XDG_CONFIG_HOME/autostart/` 下同名文件） |
+| 桌面入口 | `/usr/share/applications/com.jaycabin.autorepairguard.desktop`（`desktopName` 与 `APP_ID` 一致） |
+| 模型 | 打包在 `resources/models/*.onnx`；开发/排障可用 `AR_MODELS_DIR` 指向自备模型目录 |
+| 日志 | 终端启动查看 stderr；`ELECTRON_ENABLE_LOGGING=1 auto-repair-guard` 可显示 Chromium 日志 |
+
+**隐私与权限**：Linux 下主进程使用 `umask 077`，启动时把数据目录收紧为 0700、文件为 0600（不跟随符号链接），避免含 RTSP/Webhook 凭据的配置和现场快照被同机其他用户读取。Windows 仍依赖 `%APPDATA%` 用户 ACL，不改变其行为。
+
+**从 Windows 迁移**：不会自动搬运 `%APPDATA%\AutoRepairGuard`。请在 Windows 端导出备份 JSON，在 Ubuntu 端导入（备份含配置、事件、快照、短视频，不含 PIN、审计与样本库；导入后需重设 PIN）。样本库需单独导出/导入，或按需重新采样。
+
+## 3. Ubuntu 平台适配
+
+| 能力 | Ubuntu 实现 |
+|---|---|
+| 开机自启 | Windows/macOS 用登录项；Linux 使用 **XDG Autostart**（`linuxDesktop.ts`）：`~/.config/autostart/com.jaycabin.autorepairguard.desktop`，`Exec` 指向 AppImage 稳定路径（`$APPIMAGE`）或安装后的 `process.execPath`，默认带 `--ozone-platform=x11`；若当前用 `--no-sandbox` 运行则自启也带上该参数。关闭开关时删除条目。仅打包版本写入，开发运行不写。 |
+| 桌面身份 | `app.setDesktopName(APP_ID)` + `linux.syncDesktopName: true`，.desktop 名、Wayland app_id、X11 WM_CLASS 与 portal 身份一致。 |
+| 窗口/托盘图标 | Linux 使用 PNG（`resources/tray-icon.png`，开发时 `build/icon.png`）；窗口图标与托盘共用；deb 安装多尺寸图标集。Linux 托盘尺寸 22px，不注册 Linux 上无效的 double-click。 |
+| 关闭到托盘 | Electron `Tray`（StatusNotifier / AppIndicator；GNOME 需 AppIndicator 扩展）。托盘不可用时关闭窗口会直接退出；设置页会在相关开关打开时显示「托盘不可用，关闭窗口将直接退出」。 |
+| 找回隐藏窗口 | 托盘菜单/单击；再次启动（单实例）会显示并聚焦主窗口（即使此前隐藏在托盘）。 |
+| 全局静音快捷键 | 默认通过 `--ozone-platform=x11` 走 X11/XWayland 的 `globalShortcut`（`Ctrl+Shift+M`）；Wayland 原生会话下可能需要桌面门户/系统快捷键。注册失败不会崩溃；设置页显示「全局快捷键未注册（Wayland 会话）」或占用提示。 |
+| 应用菜单/编辑 | 保持无窗口菜单栏；文本框内复制/粘贴、IME、中文输入与 PIN 输入已按 Ubuntu 修复（见提交 `0d6cd99`）。 |
+| 语音播报 | 启用 `--enable-speech-dispatcher`，使用系统 speech-dispatcher；未检测到语音音色时设置页显示「未检测到可用语音」。Ubuntu 需要安装 `speech-dispatcher` 及中文语音引擎（deb 推荐安装）。提示音由 WebAudio 合成，不依赖语音。 |
+| 视频源 | USB 摄像头（V4L2/PipeWire，通过 Chromium 权限请求）、本地视频文件、RTSP（内置 Linux x64 ffmpeg-static）。 |
+| 推理与转码 | onnxruntime-node linux-x64（`libonnxruntime.so.1` + binding）；标注视频导出与事件短片使用 Linux x64 `ffmpeg-static`（VP9/WebM、H.264/MP4），不依赖系统 ffmpeg。 |
+| 文件与打印 | Electron 原生 GTK 对话框；报表打印走 Chromium 打印流程，具体后端取决于系统打印服务。 |
+| 通知集成 | 与 Windows 相同：默认关闭；启用后仅向用户配置的 Webhook 发送事件文本，不发送图片/视频。 |
+
+**Wayland 说明**：.desktop 与 XDG 自启默认 `--ozone-platform=x11`（XWayland），以保留托盘、置顶与全局快捷键等 X11 能力。需要原生 Wayland 时可手动运行 `auto-repair-guard --ozone-platform=wayland`；托盘、全局快捷键、窗口置顶等行为取决于桌面版本与门户，未在真实 Wayland 会话逐项验证。
+
+## 4. 构建
+
+```bash
+# 在 Ubuntu 22.04/24.04 x64 上
+npm ci --no-audit --no-fund
+npm run build
+npx electron-builder --linux deb AppImage --x64 --publish never
+# 产物：release/auto-repair-guard-1.2.1-amd64.deb
+#       release/auto-repair-guard-1.2.1-x86_64.AppImage
+#       release/SHA256SUMS.txt（由 CI 生成）
+```
+
+- `electron-builder.yml` 中 `linux.files` 只保留 `linux/x64` 的 onnxruntime-node 原生库，排除 win32/darwin/linux-arm64；`win.files` 只保留 Windows x64。asar 关闭以简化 worker 与原生模块加载。
+- CI：build job（`ubuntu-22.04`）负责 typecheck、单测、`vision:check`、构建、打包、校验与上传；verify job（`ubuntu-24.04`）下载同一 artifact，安装 deb 后运行真实打包版冒烟（UI + 真实 ONNX 检测）、AppImage 冒烟与真实视频事件截图；上传 `linux-smoke-report`、`app-screenshots-linux`。见 `.github/workflows/build-linux.yml`。
+- 本机没有加入其它 Linux 架构（arm64）或 RPM；Ubuntu 之外的发行版未验证。
+
+## 5. 验证记录与限制
+
+- 单元测试：`npm test` → **27 文件 / 329 项通过**（含 `linux-desktop.test.ts` 5 项、`file-permissions.test.ts` 等；Linux 与 Windows 共用测试）；`npx tsc --noEmit` 0 error；`npm run build` 通过。
+- Linux 构建：`Build Linux (Ubuntu)` 历史 run #51570109586（分支 `feat/ubuntu-port-1.2.1`，提交 `0d6cd99`）全部成功；**最终交付 run [#51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)（提交 `e74f767`）**：Ubuntu 22.04 构建 job 全部成功（typecheck、27 文件/329 项测试、vision smoke、renderer/Electron 构建、deb/AppImage 打包、校验与 artifact 上传）——`auto-repair-guard-1.2.1-amd64.deb`（161 MB）、`auto-repair-guard-1.2.1-x86_64.AppImage`（199 MB）、`SHA256SUMS.txt`。
+- Ubuntu 24.04 安装包验证（同一 run 的 `verify-ubuntu-24-04` job）：下载同一 artifact → `apt install ./download/auto-repair-guard-1.2.1-amd64.deb` → Xvfb 中启动安装后的 `/opt/安修卫士/auto-repair-guard`（smoke，**PASS**：真实 ONNX 检测 `persons=3`、IPC 往返约 1.4s、四页导航、无 pageerror）→ AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同样真实检测（**PASS**）→ 真实视频 + 种子区域产生 2 条“闯入禁区”事件，采集 **14 张** 1439×899 实机截图，全部必需截图检查通过，page/console/main 错误均为 0。截图 `docs/screenshots/ubuntu-24.04/`，报告 `docs/verification/ubuntu-24.04/`。
+- Windows 回归（提交 `e74f767`，run [#51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)）：typecheck、329 项测试、dev 打包冒烟与 packaged 冒烟、NSIS/portable 打包全部成功（`AutoRepairGuard-Setup-1.2.1.exe` 182.3 MB、`AutoRepairGuard-1.2.1-portable.exe` 165.8 MB）；Linux 移植未破坏 Windows 构建。
+- 自动化验证采用 `--no-sandbox --ozone-platform=x11 --disable-gpu --disable-dev-shm-usage`（Xvfb 合成显示 + GitHub Runner 沙箱限制），并在隔离的 `AR_DATA_DIR`/XDG 目录中运行。
+- 未验证/限制：
+  - 真实物理 USB 摄像头、真实 IP 摄像机 RTSP、真实打印、不同缩放/多显示器与实体桌面托盘（CI 为 Xvfb 虚拟显示）；
+  - 真实 GNOME Wayland 会话下的托盘/门户全局快捷键（.desktop 默认 X11/XWayland）；
+  - 无 `--no-sandbox` 的正常桌面沙箱启动（CI 在受限 runner 上用 `--no-sandbox` 验证功能；deb 的 SUID 沙箱在普通桌面按 Electron 默认工作）；AppImage 在 Ubuntu 24.04 的 AppArmor/FUSE 限制可能需要 `--appimage-extract-and-run` 或改用 deb；
+  - 同时多路并发推理、扩展 PPE 专用模型、代码签名、自动更新、ARM64、Windows→Linux 自动数据迁移均不在本轮范围；
+  - v1.2 扩展规则仍是**启发式基线**（护目镜/手套/口罩/火焰/烟雾等），默认关闭，未经现场数据验证，不宣称准确率。
+- 许可：沿用 `THIRD_PARTY_NOTICES.md`；Linux 包同样包含 AGPL-3.0 的 YOLO11 权重/代码与 GPL-3.0-or-later 的 ffmpeg-static；deb 的 Noto CJK 字体通过系统依赖获取。
