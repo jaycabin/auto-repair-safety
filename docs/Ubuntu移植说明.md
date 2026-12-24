@@ -4,11 +4,15 @@
 - 版本：安修卫士 **v1.2.1**（含 v1.2 扩展检测、场景框、标注视频导出；Windows 与 Ubuntu 共用业务代码）
 - 目标环境：**Ubuntu 22.04 LTS x64 / Ubuntu 24.04 LTS x64**（官方 Actions 构建在 `ubuntu-22.04` 上完成；安装包在 `ubuntu-24.04` 上安装并运行验证，见第 5 节）
 - 构建/工作流：`.github/workflows/build-linux.yml`；Windows 工作流保持 `.github/workflows/build-windows.yml`
-- 不自动替换 [Release](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0)，也不向 QQ 发送产物。
+- Linux 产物已发布到 **[Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录）；Windows v1.2.1 仍在 Actions artifact 中。不向 QQ 发送产物。
 
 ## 1. 安装与启动
 
-Linux 产物在 GitHub Actions artifact **`AutoRepairGuard-Linux-x64`** 中（run 见 README 的 Ubuntu 构建记录；下载 artifact 时 GitHub 可能要求登录）：
+Linux 产物已发布到 **[Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**，可直接下载：
+[auto-repair-guard-1.2.1-amd64.deb](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/auto-repair-guard-1.2.1-amd64.deb) ·
+[auto-repair-guard-1.2.1-x86_64.AppImage](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/auto-repair-guard-1.2.1-x86_64.AppImage) ·
+[SHA256SUMS.txt](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/SHA256SUMS.txt)。
+Actions artifact `AutoRepairGuard-Linux-x64`（run #51576140843）中保留同一组文件。
 
 | 文件 | 说明 |
 |---|---|
