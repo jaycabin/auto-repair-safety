@@ -1,0 +1,24 @@
+﻿标注录制 / 转码链路复现（与 T5 实机验收相同配置：7 条扩展规则全开 + occupancy limit=1 + 本地视频 sample-ppe-6s.webm；
+先经 preload detect 4 次，再进入本地视频监控；analysisFps 默认 3，除非另注）
+
+A) analysisFps=3（默认）— 手动录制 2.5s 后停止；录制墙钟/MP4 时长/主进程转码耗时：
+- ITER 1：录制墙钟 2,831 ms；转码 >130,151 ms 未完成（无成品）；WebM 抓取时尚未收到最终分片
+- ITER 2：录制墙钟 2,690 ms；MP4 1.35 s（102,209 B）；转码 50,451 ms；WebM 228,478 B，15 帧
+- ITER 3：录制墙钟 2,809 ms；MP4 1.82 s（126,208 B）；转码 36,350 ms；WebM 272,400 B
+- ITER 4：录制墙钟 2,798 ms；MP4 1.70 s（128,744 B）；转码 37,634 ms；WebM 258,134 B
+- 同一轮 UI 计数：record-status 停止前显示「标记录制中 00:02」，视频播放位置与墙钟基本一致。
+- 期间 events 9 → 9、clips 9（无持续事件风暴/短视频编码积压）。
+
+B) analysisFps=1 对照（仍 7 条扩展规则开 + limit=1）：
+- ITER 1：录制墙钟 2,741 ms；MP4 3.00 s（181,006 B）；转码 23,012 ms
+- ITER 2：录制墙钟 2,901 ms；MP4 2.38 s（129,326 B）；转码 24,768 ms
+
+C) 独立 ffmpeg CLI 对同一批 WebM 使用与主进程相同参数（libx264/veryfast/crf23/yuv420p/+faststart/-an）：
+- manual-1.webm（3.00 s）→ 85 ms，输出 181,006 B
+- manual-2.webm（2.38 s）→ 102 ms，输出 129,326 B
+
+D) 资源占用：
+- Electron 主进程（含 ONNX Runtime 推理线程）：22:38:25 启动，22:43:57（332 s）累计 CPU 6,130.56 s ≈ 18.5 个逻辑核持续占用（机器 20 逻辑核、14 物理核）。
+- 独立 ffmpeg 0.1 s 的任务，在应用内被拉长到 23–50 s（一次 >130 s），与 CPU 被推理占满的情况一致。
+- 源码：src/vision/engine.ts:378 `ort.InferenceSession.create(file, { executionProviders, graphOptimizationLevel: 'all' })`，未设置 intraOpNumThreads/interOpNumThreads；
+  src/renderer/hooks/useAnnotationRecorder.ts:355 以 100 ms 定时器 + requestFrame 绘制；main 推理间隔由 analysisFps 决定（src/renderer/hooks/useMonitor.ts:470）。

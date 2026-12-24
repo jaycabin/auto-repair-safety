@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ChangeEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -27,6 +27,7 @@ import {
   TriangleAlert,
   Undo2,
   Upload,
+  Video,
   Wrench,
   X,
 } from 'lucide-react';
@@ -44,6 +45,8 @@ import type {
 } from '../../shared/types';
 import type { ToastKind } from '../appTypes';
 import type { MonitorController, SourceMode } from '../hooks/useMonitor';
+import { useAnnotationRecorder } from '../hooks/useAnnotationRecorder';
+import { deriveLiveHints } from '../lib/overlayModel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { LiveOverlay } from '../components/LiveOverlay';
@@ -70,6 +73,8 @@ export interface LivePageProps {
   api: AutoRepairApi;
   config: AppConfig;
   camera: CameraProfile;
+  /** 事件库：用于派生最近 8 秒的车辆/火焰/烟雾/人数提示（与标注导出一致） */
+  events: EventRecord[];
   monitor: MonitorController;
   editRequest: number;
   notify: (kind: ToastKind, message: string) => void;
@@ -106,6 +111,13 @@ const DEMO_TRIGGERS: Array<{
   { type: 'sleeping', label: '睡岗', icon: RULE_ICON.sleeping, severity: 'medium' },
   { type: 'climbing', label: '攀爬', icon: RULE_ICON.climbing, severity: 'high' },
   { type: 'smoking', label: '吸烟', icon: RULE_ICON.smoking, severity: 'medium' },
+  { type: 'goggles', label: '护目镜', icon: RULE_ICON.goggles, severity: 'medium' },
+  { type: 'gloves', label: '手套', icon: RULE_ICON.gloves, severity: 'medium' },
+  { type: 'mask', label: '口罩', icon: RULE_ICON.mask, severity: 'medium' },
+  { type: 'occupancy', label: '人数超限', icon: RULE_ICON.occupancy, severity: 'high' },
+  { type: 'vehicle', label: '车辆接近', icon: RULE_ICON.vehicle, severity: 'high' },
+  { type: 'fire', label: '火焰', icon: RULE_ICON.fire, severity: 'high' },
+  { type: 'smoke', label: '烟雾', icon: RULE_ICON.smoke, severity: 'high' },
 ];
 
 const FRAME_HEALTH_LABEL: Record<FrameHealthState, string> = {
@@ -152,6 +164,7 @@ export function LivePage({
   api,
   config,
   camera,
+  events,
   monitor,
   editRequest,
   notify,
@@ -192,7 +205,65 @@ export function LivePage({
   const lastEditRequestRef = useRef(0);
   const editingRef = useRef(false);
   const moreRef = useRef<HTMLDetailsElement | null>(null);
+  const rtspImgRef = useRef<HTMLImageElement | null>(null);
   editingRef.current = editing;
+
+  /* 场景提示按秒过期：事件中的车辆/火焰/烟雾/人数提示只在最近窗口内显示 */
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const liveHints = useMemo(() => deriveLiveHints(events, nowTick), [events, nowTick]);
+
+  /**
+   * 标注导出帧：原始画面 + 当前检测数据。与 LiveOverlay 使用同一份 monitor.persons、
+   * monitor.sceneBoxes、区域与标签口径；解码/就绪失败时返回 null，录制会提示重试。
+   */
+  const getAnnotationFrame = useCallback(() => {
+    const mode = monitor.sourceMode;
+    let source: CanvasImageSource | null = null;
+    if (mode === 'webcam' || mode === 'file') {
+      const video = monitor.videoRef.current;
+      if (video && video.readyState >= 2 && video.videoWidth > 0) source = video;
+    } else if (mode === 'demo') {
+      source = monitor.demoCanvasRef.current;
+    } else if (mode === 'rtsp') {
+      const img = rtspImgRef.current;
+      if (img && img.complete && img.naturalWidth > 0) source = img;
+    }
+    return {
+      source,
+      data: {
+        persons: editing ? [] : monitor.persons,
+        zones: camera.zones,
+        sceneBoxes: monitor.sceneBoxes,
+        sceneHints: liveHints.sceneHints,
+        showSkeleton: config.general.showSkeleton,
+        personExtraFlags: liveHints.personExtraFlags,
+        hud: { cameraName: camera.name, sourceLabel: monitor.sourceLabel, appName: '安修卫士' },
+      },
+    };
+  }, [camera.name, camera.zones, config.general.showSkeleton, editing, liveHints, monitor]);
+
+  const canRecord =
+    monitor.running &&
+    !monitor.starting &&
+    !editing &&
+    (monitor.sourceMode !== 'rtsp' || Boolean(monitor.rtspFrame));
+  const recorder = useAnnotationRecorder({
+    api,
+    frameSize: monitor.frameSize,
+    getFrame: getAnnotationFrame,
+    videoRef: monitor.videoRef,
+    sourceMode: monitor.sourceMode,
+    running: monitor.running,
+    active,
+    canRecord,
+    cameraName: camera.name,
+    isDemo,
+    notify,
+  });
 
   useEffect(() => {
     setNameInput(camera.name);
@@ -209,6 +280,10 @@ export function LivePage({
 
   const openEditor = useCallback(() => {
     if (editingRef.current) return;
+    if (recorder.busy) {
+      notify('info', '标注视频录制/导出进行中，请先停止并完成导出，再编辑区域。');
+      return;
+    }
     if (!monitor.running) {
       notify('info', '请先启动视频源（演示模式可启动演示画面），再在画面上编辑区域。');
       return;
@@ -226,7 +301,7 @@ export function LivePage({
     if (!snapshot) {
       notify('info', '未能截取当前画面，将直接以实时画面作为区域编辑底图。');
     }
-  }, [camera.zones, monitor, notify]);
+  }, [camera.zones, monitor, notify, recorder.busy]);
 
   /* 离开实时画面时自动退出编辑，恢复检测 */
   useEffect(() => {
@@ -620,7 +695,7 @@ export function LivePage({
   /* 控制状态 */
   const needFile = monitor.sourceMode === 'file' && !monitor.fileName;
   const needRtsp = monitor.sourceMode === 'rtsp' && !monitor.rtspUrl.trim();
-  const controlsLocked = monitor.starting || editing;
+  const controlsLocked = monitor.starting || editing || recorder.busy;
   const startDisabled =
     monitor.starting ||
     editing ||
@@ -686,13 +761,15 @@ export function LivePage({
             data-testid="edit-zones"
             className={`btn btn-sm ${editing ? 'btn-primary' : 'btn-ghost'}`}
             onClick={editing ? closeEditor : openEditor}
-            disabled={!editing && (!monitor.running || monitor.starting)}
+            disabled={!editing && (!monitor.running || monitor.starting || recorder.busy)}
             title={
               editing
                 ? '退出区域编辑'
-                : monitor.running
-                  ? '在当前画面上绘制区域'
-                  : '启动视频源后可编辑区域'
+                : recorder.busy
+                  ? '标注视频录制/导出进行中，完成后可编辑区域'
+                  : monitor.running
+                    ? '在当前画面上绘制区域'
+                    : '启动视频源后可编辑区域'
             }
           >
             {editing ? <X size={14} aria-hidden="true" /> : <Crosshair size={14} aria-hidden="true" />}
@@ -1049,6 +1126,7 @@ export function LivePage({
             />
             {monitor.sourceMode === 'rtsp' && showRtsp && monitor.rtspFrame ? (
               <img
+                ref={rtspImgRef}
                 className="stage-media"
                 src={monitor.rtspFrame.dataUrl}
                 alt="RTSP 实时画面"
@@ -1081,6 +1159,9 @@ export function LivePage({
                 draftPoints={draftPoints}
                 editKind={editKind}
                 onMoveDraftPoint={editing ? handleMoveDraftPoint : undefined}
+                sceneBoxes={monitor.sceneBoxes}
+                sceneHints={liveHints.sceneHints}
+                personExtraFlags={liveHints.personExtraFlags}
               />
             ) : null}
 
@@ -1286,8 +1367,78 @@ export function LivePage({
               </span>
               <span>
                 <i className="legend-swatch swatch-danger" aria-hidden="true" />
-                跌倒 / 禁区
+                跌倒 / 禁区 / 车辆
               </span>
+              <span>
+                <i className="legend-swatch swatch-scene" aria-hidden="true" />
+                火焰 / 烟雾
+              </span>
+            </div>
+
+            <div className="live-record" data-testid="live-record" data-phase={recorder.phase}>
+              {recorder.phase === 'recording' ? (
+                <>
+                  <span
+                    className="live-record-status is-recording"
+                    role="status"
+                    aria-live="polite"
+                    data-testid="record-status"
+                  >
+                    <span className="rec-dot" aria-hidden="true" />
+                    标记录制中
+                    <span className="live-record-clock num">{recorder.elapsedLabel}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    data-testid="record-stop"
+                    onClick={recorder.stopAndExport}
+                    title="停止录制并导出为 MP4（不含麦克风/音频）"
+                  >
+                    <Square size={12} aria-hidden="true" />
+                    停止并导出
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    data-testid="record-cancel"
+                    onClick={recorder.cancel}
+                    title="放弃本次录制，不保存文件"
+                  >
+                    <X size={14} aria-hidden="true" />
+                    取消
+                  </button>
+                </>
+              ) : recorder.phase === 'exporting' ? (
+                <span
+                  className="live-record-status is-exporting"
+                  role="status"
+                  aria-live="polite"
+                  data-testid="record-status"
+                >
+                  <Spinner size={13} />
+                  正在生成 MP4…
+                  <span className="live-record-progress" aria-hidden="true" />
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline live-record-start"
+                  data-testid="export-annotated-video"
+                  onClick={() => recorder.start()}
+                  disabled={!canRecord || !recorder.supported}
+                  title={
+                    !recorder.supported
+                      ? '当前环境不支持标注视频录制（需要 MediaRecorder 与 Canvas 捕获能力）'
+                      : canRecord
+                        ? '录制当前标注画面并导出为 MP4（不采集麦克风/音频）；本地视频播放结束时自动停止'
+                        : '启动监控并等待画面就绪后可用'
+                  }
+                >
+                  <Video size={14} aria-hidden="true" />
+                  导出标注视频
+                </button>
+              )}
             </div>
           </div>
         )}

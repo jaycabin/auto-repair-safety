@@ -33,6 +33,7 @@ const ACTION_LABELS: Record<string, string> = {
   notification_test_failed: '测试通知失败',
   notification_sent: '通知已发送',
   notification_failed: '通知失败',
+  annotated_video_exported: '导出标注视频',
 };
 
 type PinMode = 'set' | 'change' | 'clear' | null;

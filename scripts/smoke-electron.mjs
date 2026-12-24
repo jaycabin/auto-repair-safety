@@ -12,12 +12,26 @@
  *   node scripts/smoke-electron.mjs            # dev runtime: `electron .` (needs `npm run build`)
  *   node scripts/smoke-electron.mjs --packaged # packaged runtime: release/win-unpacked/*.exe
  *   node scripts/smoke-electron.mjs --check    # only verify prerequisites (no launch, no download)
+ *   node scripts/smoke-electron.mjs --user-data-dir=<dir>  # caller-provided Chromium profile
+ *
+ * Chromium profile isolation:
+ *   AR_DATA_DIR only redirects the app's config/events; Chromium's own profile
+ *   (Session Storage, Preferences, DIPS, ...) otherwise lands in the real
+ *   %APPDATA%/AutoRepairGuard. Dev smoke therefore always passes
+ *   `--user-data-dir=test-results/electron-smoke-profile/<label>` (recreated
+ *   before each run and kept afterwards for diagnosis, inside gitignored
+ *   test-results/). If the caller already supplied `--user-data-dir` on the
+ *   command line or in SMOKE_ELECTRON_ARGS, that value is respected and no
+ *   default is appended. Packaged smoke keeps its previous launch arguments;
+ *   pass `--user-data-dir` explicitly (CLI or SMOKE_ELECTRON_ARGS) to isolate
+ *   its Chromium profile too.
  *
  * Env:
  *   SMOKE_REPORT_DIR    output directory (default test-results/electron-smoke)
  *   SMOKE_LABEL         report label (default dev | packaged)
  *   SMOKE_EXECUTABLE    explicit packaged .exe path (implies packaged mode)
  *   SMOKE_ELECTRON_ARGS extra Electron/Chromium switches, whitespace separated
+ *                       (may include --user-data-dir=<dir>)
  *
  * Why this is non-blocking in CI: GitHub-hosted Windows runners can launch
  * GUI apps, but Electron/Chromium GUI startup is not guaranteed by GitHub.
@@ -27,7 +41,7 @@
  * are written even on failure so the Actions artifact shows what happened.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
@@ -37,12 +51,26 @@ const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const argv = process.argv.slice(2);
-const flags = new Set(argv.filter((item) => item.startsWith('--')));
+const cliUserDataDirArgs = collectCliUserDataDirArgs(argv);
+const flags = new Set(
+  argv.filter(
+    (item) => item.startsWith('--') && item !== '--user-data-dir' && !item.startsWith('--user-data-dir='),
+  ),
+);
 const checkOnly = flags.has('--check');
 const packaged = flags.has('--packaged') || Boolean(process.env.SMOKE_EXECUTABLE);
 const unknownFlags = [...flags].filter((item) => !['--check', '--packaged', '--help'].includes(item));
 if (unknownFlags.length > 0) {
-  console.error(`Unknown option(s): ${unknownFlags.join(', ')}\nUsage: node scripts/smoke-electron.mjs [--check] [--packaged]`);
+  console.error(
+    `Unknown option(s): ${unknownFlags.join(', ')}\nUsage: node scripts/smoke-electron.mjs [--check] [--packaged] [--user-data-dir=<dir>]`,
+  );
+  process.exit(2);
+}
+
+const envElectronArgs = extraElectronArgs();
+const envProfileArg = inspectUserDataDirArgs(envElectronArgs);
+if (envProfileArg.provided && !envProfileArg.value) {
+  console.error('SMOKE_ELECTRON_ARGS contains --user-data-dir without a directory value.');
   process.exit(2);
 }
 
@@ -54,6 +82,10 @@ const screenshotPath = path.join(reportDir, `smoke-${label}.png`);
 // Keep app data outside the report directory so the uploaded artifact only
 // carries reports/screenshots, not config/events/snapshots created by the run.
 const dataDir = path.join(root, 'test-results', 'electron-smoke-data', label);
+// Chromium's profile is separate from AR_DATA_DIR. Dev smoke defaults to this
+// throwaway profile (recreated per run, retained for diagnosis) so Session
+// Storage/Preferences/DIPS never land in the real %APPDATA%/AutoRepairGuard.
+const defaultUserDataDir = path.join(root, 'test-results', 'electron-smoke-profile', label);
 
 const CORE_UI_WORDS = [
   '安修卫士',
@@ -342,6 +374,28 @@ async function runSmoke() {
     return 1;
   }
 
+  // Extra switches: SMOKE_ELECTRON_ARGS first, then caller-provided CLI
+  // --user-data-dir. Dev smoke isolates Chromium's profile unless the caller
+  // already supplied one; packaged smoke keeps its previous argument behavior.
+  const callerLaunchArgs = [...envElectronArgs, ...cliUserDataDirArgs];
+  const callerProfile = inspectUserDataDirArgs(callerLaunchArgs);
+  const devIsolatedProfileDir = !packaged && !callerProfile.provided ? defaultUserDataDir : null;
+  if (devIsolatedProfileDir) {
+    try {
+      // A fresh profile keeps runs deterministic; it is retained afterwards
+      // for diagnosis and lives inside gitignored test-results/.
+      rmSync(devIsolatedProfileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      mkdirSync(devIsolatedProfileDir, { recursive: true });
+    } catch (error) {
+      result.error = `cannot prepare isolated Chromium profile (${devIsolatedProfileDir}): ${
+        error instanceof Error ? error.message : String(error)
+      }`;
+      result.checks = checks;
+      writeReports(result);
+      return 1;
+    }
+  }
+
   let executablePath;
   let launchArgs;
   let launchCwd;
@@ -356,7 +410,7 @@ async function runSmoke() {
     }
     result.executable = executablePath;
     pushCheck('packaged executable found', true, executablePath);
-    launchArgs = [...extraElectronArgs()];
+    launchArgs = [...callerLaunchArgs];
     launchCwd = path.dirname(executablePath);
   } else {
     try {
@@ -373,7 +427,11 @@ async function runSmoke() {
       return 1;
     }
     // '--check' path is handled earlier; extra switches go before the app path.
-    launchArgs = [...extraElectronArgs(), '.'];
+    launchArgs = [
+      ...callerLaunchArgs,
+      ...(devIsolatedProfileDir ? [`--user-data-dir=${devIsolatedProfileDir}`] : []),
+      '.',
+    ];
     launchCwd = root;
   }
 
@@ -418,9 +476,17 @@ async function runSmoke() {
     if (packaged) {
       launchOptions.executablePath = executablePath;
       console.log(`  executable: ${executablePath}`);
+      if (callerProfile.provided) {
+        console.log(`  Chromium profile: ${callerProfile.value ?? '(caller-provided)'} (caller-provided)`);
+      }
     } else {
       console.log(`  executable: ${executablePath}`);
       console.log(`  app path:   ${root}`);
+      if (devIsolatedProfileDir) {
+        console.log(`  Chromium profile: ${devIsolatedProfileDir} (isolated default; retained for diagnosis)`);
+      } else if (callerProfile.provided) {
+        console.log(`  Chromium profile: ${callerProfile.value ?? '(caller-provided)'} (caller-provided)`);
+      }
     }
     electronApp = await playwright._electron.launch(launchOptions);
     pushCheck('Electron launched', true);
@@ -725,12 +791,66 @@ function extraElectronArgs() {
   return raw.split(/\s+/).filter(Boolean);
 }
 
+/**
+ * Parse `--user-data-dir` from the smoke CLI. Accepts both
+ * `--user-data-dir=<dir>` and `--user-data-dir <dir>`, and normalizes the
+ * two-token form so Electron receives a single switch before the app path.
+ */
+function collectCliUserDataDirArgs(rawArgs) {
+  const collected = [];
+  for (let i = 0; i < rawArgs.length; i += 1) {
+    const item = rawArgs[i];
+    if (item === '--user-data-dir') {
+      const value = rawArgs[i + 1];
+      if (!value || value.startsWith('--')) {
+        console.error('Option --user-data-dir requires a directory path.');
+        process.exit(2);
+      }
+      collected.push(`--user-data-dir=${value}`);
+      i += 1;
+    } else if (item.startsWith('--user-data-dir=')) {
+      if (item.length <= '--user-data-dir='.length) {
+        console.error('Option --user-data-dir requires a directory path.');
+        process.exit(2);
+      }
+      collected.push(item);
+    }
+  }
+  return collected;
+}
+
+/**
+ * Detect a caller-provided `--user-data-dir` in the Electron arguments and
+ * return its effective (last) value. `provided` stays true even when the
+ * value is missing so the default isolation never overrides caller intent.
+ */
+function inspectUserDataDirArgs(args) {
+  let provided = false;
+  let value = null;
+  for (let i = 0; i < args.length; i += 1) {
+    const item = args[i];
+    if (item === '--user-data-dir') {
+      provided = true;
+      const next = args[i + 1];
+      value = next && !next.startsWith('--') ? next : null;
+      i += 1;
+    } else if (item.startsWith('--user-data-dir=')) {
+      provided = true;
+      value = item.slice('--user-data-dir='.length) || null;
+    }
+  }
+  return { provided, value };
+}
+
 /* ------------------------------------------------------------------ */
 /* Entry                                                               */
 /* ------------------------------------------------------------------ */
 const helpRequested = argv.includes('--help') || argv.includes('-h');
 if (helpRequested) {
-  console.log('Usage: node scripts/smoke-electron.mjs [--check] [--packaged]');
+  console.log('Usage: node scripts/smoke-electron.mjs [--check] [--packaged] [--user-data-dir=<dir>]');
+  console.log(
+    'Dev smoke isolates its Chromium profile under test-results/electron-smoke-profile/<label> unless --user-data-dir (or SMOKE_ELECTRON_ARGS) is provided.',
+  );
   process.exit(0);
 }
 

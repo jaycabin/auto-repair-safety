@@ -25,7 +25,7 @@ import type {
   SampleSummary,
   StorageInfo,
 } from '../shared/types';
-import { APP_VERSION, normalizeConfig, RULE_KEYS } from '../shared/defaults';
+import { APP_VERSION, normalizeConfig, RULE_KEYS, SCENE_RULE_KEYS } from '../shared/defaults';
 
 /**
  * 本地持久化（#3 留存/备份、#9 误报样本库）：
@@ -51,6 +51,8 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 const SAFE_MEDIA_NAME = /^[A-Za-z0-9._-]+$/;
 const RULE_KEY_SET = new Set<string>(RULE_KEYS);
+/** 场景级规则（occupancy/fire/smoke）：事件不携带 trackId。 */
+const SCENE_RULE_SET = new Set<string>(SCENE_RULE_KEYS);
 const REVIEW_STATUSES: ReviewStatus[] = ['open', 'confirmed', 'false_positive'];
 const SEVERITIES = ['high', 'medium', 'low'];
 const SAMPLE_SNAPSHOT_FILE = 'snapshot.jpg';
@@ -160,6 +162,10 @@ function finiteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
+function isSceneRule(type: EventRecord['type']): boolean {
+  return SCENE_RULE_SET.has(type);
+}
+
 function shortHash(text: string): string {
   return createHash('sha1').update(text).digest('hex').slice(0, 8);
 }
@@ -238,13 +244,16 @@ function sanitizeImportedEvent(
     severity: severity as EventRecord['severity'],
     cameraId: sanitizeText(raw.cameraId, 120),
     cameraName: sanitizeText(raw.cameraName, 120),
-    trackId: finiteNumber(raw.trackId) ?? 0,
     startedAt: finiteNumber(raw.startedAt) ?? triggeredAt,
     triggeredAt,
     title: sanitizeText(raw.title, 200),
     message: sanitizeText(raw.message, 500),
     reviewStatus,
   };
+  // trackId 可选：场景级事件（occupancy/fire/smoke）不携带；人员事件仅在备份给出有限数值时写入，
+  // 缺失时保持省略，不再回落为 0（0 不是合法轨迹，且会破坏“场景事件不带 trackId”的约定）。
+  const trackId = finiteNumber(raw.trackId);
+  if (!isSceneRule(event.type) && trackId !== undefined) event.trackId = trackId;
   const endedAt = finiteNumber(raw.endedAt);
   if (endedAt !== undefined) event.endedAt = endedAt;
   const detail = optionalText(raw.detail, 2000);
@@ -482,6 +491,8 @@ export class AppStore {
       }
     }
     const stored: EventRecord = { ...event, snapshotFile };
+    // 场景级事件不携带 trackId；即使调用方误传也在此统一省略，保证内存/磁盘一致。
+    if (isSceneRule(stored.type)) delete stored.trackId;
     delete stored.snapshotDataUrl;
     this.events.push(stored);
     try {
@@ -1057,7 +1068,12 @@ export class AppStore {
       if (!Array.isArray(parsed)) return [];
       return parsed
         .filter((e): e is EventRecord => !!e && typeof e === 'object' && typeof (e as EventRecord).id === 'string')
-        .map((e) => ({ ...e, snapshotDataUrl: undefined }));
+        .map((e) => {
+          const event: EventRecord = { ...e, snapshotDataUrl: undefined };
+          // 兼容旧数据：场景级事件即使磁盘上带了 trackId，读取后也按契约省略。
+          if (isSceneRule(event.type)) delete event.trackId;
+          return event;
+        });
     } catch (error) {
       console.error('[store] 读取事件失败，忽略损坏的事件库:', error);
       try {

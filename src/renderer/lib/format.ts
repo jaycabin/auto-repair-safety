@@ -1,5 +1,13 @@
 import { RULE_META } from '../../shared/defaults';
-import type { EventRecord, ReviewStatus, RuleKey, Severity, ZoneKind } from '../../shared/types';
+import type {
+  EventRecord,
+  ReviewStatus,
+  RuleEngine,
+  RuleKey,
+  RuleScope,
+  Severity,
+  ZoneKind,
+} from '../../shared/types';
 
 export const SEVERITY_RANK: Record<Severity, number> = { high: 3, medium: 2, low: 1 };
 
@@ -36,6 +44,26 @@ export const RULE_TYPE_LABEL: Record<RuleKey, string> = {
   sleeping: '疑似睡岗',
   climbing: '疑似攀爬',
   smoking: '疑似吸烟',
+  goggles: '护目镜',
+  gloves: '防护手套',
+  mask: '口罩',
+  occupancy: '人数超限',
+  vehicle: '车辆接近',
+  fire: '火焰',
+  smoke: '烟雾',
+};
+
+/** 规则触发引擎的中文说明（规则页、事件详情与报表共用） */
+export const RULE_ENGINE_LABEL: Record<RuleEngine, string> = {
+  model: '模型检测',
+  heuristic: '启发式',
+  rule: '计数/几何规则',
+};
+
+/** 规则事件作用域说明：scene 级事件不携带 trackId */
+export const RULE_SCOPE_LABEL: Record<RuleScope, string> = {
+  person: '人员级',
+  scene: '场景级',
 };
 
 export function pad2(n: number): string {

@@ -22,6 +22,7 @@ import {
   isToday,
   ruleMeta,
 } from '../lib/format';
+import { eventTrackTag } from '../lib/overlayModel';
 
 export interface OverviewPageProps {
   events: EventRecord[];
@@ -263,7 +264,8 @@ export function OverviewPage({
                         <span className="recent-title">{eventTitle(event)}</span>
                         <span className="recent-meta">
                           {formatShortDateTime(event.triggeredAt)} ·{' '}
-                          {event.cameraName || event.cameraId} · 人员 #{event.trackId}
+                          {event.cameraName || event.cameraId}
+                          {eventTrackTag(event) ? ` · ${eventTrackTag(event)}` : ' · 场景级告警'}
                         </span>
                       </span>
                       <span className="recent-badges">

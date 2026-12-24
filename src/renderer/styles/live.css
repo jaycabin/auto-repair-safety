@@ -1127,6 +1127,203 @@
   animation: live-fade-in 240ms var(--ease-out) both;
 }
 
+/* ---------- v1.2: scene boxes / scene hints ---------- */
+
+.scene-box-group {
+  --scene-tone: var(--tone-warn);
+}
+
+.scene-box-group.scene-fire {
+  --scene-tone: var(--tone-danger);
+}
+
+.scene-box-group.scene-smoke {
+  --scene-tone: #d7ddd7;
+}
+
+.scene-box-group.scene-vehicle {
+  --scene-tone: var(--tone-warn);
+}
+
+.scene-box {
+  fill: transparent;
+  stroke: var(--scene-tone);
+  stroke-width: 2px;
+  stroke-dasharray: 8 5;
+  animation: live-fade-in 240ms var(--ease-out) both;
+}
+
+.scene-tags {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: min(300px, calc(100% - 24px));
+  pointer-events: none;
+}
+
+.scene-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 7px;
+  overflow: hidden;
+  border-left: 2px solid var(--tone-warn);
+  border-radius: 2px;
+  background: rgba(12, 16, 13, 0.82);
+  color: var(--on-ink);
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(4px);
+  animation: live-tag-in 240ms var(--ease-out) both;
+}
+
+.scene-tag.scene-fire,
+.scene-tag.scene-occupancy {
+  border-left-color: var(--tone-danger);
+}
+
+.scene-tag.scene-smoke {
+  border-left-color: #d7ddd7;
+}
+
+.scene-tag.scene-vehicle {
+  border-left-color: var(--tone-warn);
+}
+
+.scene-tag-title {
+  flex: none;
+  color: var(--on-ink);
+  font-weight: 650;
+}
+
+.scene-tag-text {
+  overflow: hidden;
+  color: var(--on-ink-soft);
+  text-overflow: ellipsis;
+}
+
+/* ---------- v1.2: annotated video recording controls ---------- */
+
+.live-record {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.live-record-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.live-record-status.is-recording {
+  color: var(--danger);
+}
+
+.live-record-clock {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-dot {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.rec-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  animation: live-pulse 1.6s var(--ease-out) infinite;
+}
+
+.live-record-status.is-exporting {
+  position: relative;
+  overflow: hidden;
+  color: var(--ink-soft);
+  padding-bottom: 3px;
+}
+
+.live-record-status.is-exporting::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 36%;
+  height: 2px;
+  background: var(--hi-vis);
+  animation: live-rec-progress 1.15s var(--ease) infinite;
+}
+
+.swatch-scene {
+  background: #d7ddd7;
+  box-shadow: inset 0 0 0 1px #8b9691;
+}
+
+@keyframes live-rec-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+@media (max-width: 680px) {
+  .live-record {
+    flex-basis: 100%;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .live-record-status {
+    flex: 1 1 100%;
+    min-height: 28px;
+  }
+
+  .live-record .btn {
+    flex: 1 1 auto;
+  }
+
+  .scene-tags {
+    top: 50px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+  }
+}
+
+@media (max-width: 480px) {
+  .scene-tag {
+    font-size: 10px;
+  }
+}
+
 /* ---------- keyframes ---------- */
 
 @keyframes live-stage-in {

@@ -12,7 +12,7 @@ import {
 import { StorageService } from '../src/main/storage';
 import { AuditLog } from '../src/main/audit';
 import { SecurityService } from '../src/main/security';
-import { createDefaultConfig } from '../src/shared/defaults';
+import { APP_VERSION, createDefaultConfig } from '../src/shared/defaults';
 import type { EventRecord } from '../src/shared/types';
 
 const dirs: string[] = [];
@@ -193,7 +193,7 @@ describe('StorageService — 备份导出 / 导入', () => {
     expect(bundle.format).toBe(BACKUP_FORMAT);
     expect(bundle.version).toBe(BACKUP_VERSION);
     expect(bundle.exportedAt).toBeGreaterThan(0);
-    expect(bundle.appVersion).toBe('1.0.0');
+    expect(bundle.appVersion).toBe(APP_VERSION);
     expect(bundle.samples).toBeUndefined();
     expect(bundle.config.cameras[0].name).toBe('备份工位');
     expect(bundle.config.cameras[0].rules.helmet.confirmSec).toBe(3.5);
@@ -295,6 +295,81 @@ describe('StorageService — 备份导出 / 导入', () => {
     expect(reopened.loadConfig().cameras[0].name).toBe('备份工位');
     expect(reopened.listEvents().map((e) => e.id).sort()).toEqual(['evt-a', 'evt-b']);
     expect(reopened.getEventClip('evt-a')).not.toBeNull();
+  });
+
+  it('备份往返：场景事件保持省略 trackId；导入不把缺失的 trackId 补成 0，场景事件带 trackId 也被省略', () => {
+    const { dir, store, storage } = setup();
+    // 场景事件（fire）与缺失 trackId 的人员事件
+    store.addEvent(
+      makeEvent({ id: 'evt-fire-scene', type: 'fire', trackId: 0, triggeredAt: 4000 }),
+      Buffer.from('fire-snap'),
+    );
+    const person = makeEvent({ id: 'evt-helmet-no-track', type: 'helmet', triggeredAt: 5000 });
+    delete person.trackId;
+    store.addEvent(person, Buffer.from('helmet-snap'));
+
+    const backupPath = join(dir, 'backup-trackid.json');
+    expect(storage.exportBackup(backupPath).saved).toBe(true);
+    const text = readFileSync(backupPath, 'utf8');
+    const bundle = JSON.parse(text) as BackupBundle;
+    for (const id of ['evt-fire-scene', 'evt-helmet-no-track']) {
+      const event = bundle.events.find((item) => item.id === id)!;
+      expect(Object.prototype.hasOwnProperty.call(event, 'trackId'), id).toBe(false);
+    }
+    expect(text).not.toContain('"trackId":0');
+
+    // 导入到全新数据目录：省略状态保持不变（含重新打开磁盘数据）
+    const target = new AppStore(tempDir());
+    expect(target.importBackupJson(text).imported).toBe(true);
+    const imported = target.listEvents();
+    for (const id of ['evt-fire-scene', 'evt-helmet-no-track']) {
+      expect(imported.find((item) => item.id === id), id).not.toHaveProperty('trackId');
+    }
+    const reopened = new AppStore(target.dataDir);
+    for (const id of ['evt-fire-scene', 'evt-helmet-no-track']) {
+      expect(reopened.listEvents().find((item) => item.id === id), id).not.toHaveProperty('trackId');
+    }
+
+    // 手工构造的备份：场景事件带 trackId 应在导入时省略；缺失 trackId 的人员事件不补 0
+    const tampered = {
+      ...bundle,
+      events: [
+        {
+          id: 'evt-fire-imported',
+          type: 'fire',
+          severity: 'high',
+          cameraId: 'cam-1',
+          cameraName: '1 号工位',
+          trackId: 7,
+          startedAt: 9000,
+          triggeredAt: 10000,
+          title: '火焰',
+          message: '检测到火焰',
+          reviewStatus: 'open',
+        },
+        {
+          id: 'evt-person-imported',
+          type: 'helmet',
+          severity: 'medium',
+          cameraId: 'cam-1',
+          cameraName: '1 号工位',
+          startedAt: 9000,
+          triggeredAt: 10000,
+          title: '未佩戴安全帽',
+          message: '请佩戴安全帽',
+          reviewStatus: 'open',
+        },
+      ],
+    };
+    const target2 = new AppStore(tempDir());
+    const result = target2.importBackupJson(JSON.stringify(tampered));
+    expect(result.imported).toBe(true);
+    const events2 = target2.listEvents();
+    expect(events2.find((item) => item.id === 'evt-fire-imported')).not.toHaveProperty('trackId');
+    expect(events2.find((item) => item.id === 'evt-person-imported')).not.toHaveProperty('trackId');
+    const persisted = readFileSync(target2.eventsPath, 'utf8');
+    expect(persisted).not.toContain('"trackId":0');
+    expect(persisted).not.toContain('"trackId":7');
   });
 
   it('可选样本备份：includeSamples 往返恢复；samples: [] 可清空现有样本库', () => {

@@ -6,8 +6,9 @@
  *
  * 约定（均来自模型 ONNX 元数据与实跑确认）：
  * - 输入统一 640×640 letterbox，RGB、/255、CHW、pad 值 114（YOLO 默认灰）。
- * - coco-yolo11n.onnx：输出 [1, 84, 8400]；80 个 COCO 类，本系统只保留
- *   person(0) 与 cell phone(67)。
+ * - coco-yolo11n.onnx：输出 [1, 84, 8400]；80 个 COCO 类，本系统保留
+ *   person(0)、cell phone(67) 与车辆类 car(2)/motorcycle(3)/bus(5)/truck(7)
+ *   （车辆用于 v1.2 的“车辆接近人员”扩展规则；bicycle 暂不保留）。
  * - ppe-yolo11n.onnx：输出 [1, 9, 8400]；类序 hat,nohat,novest,person,vest。
  * - pose-yolo11n.onnx：输出 [1, 56, 8400]；每 anchor = 4 框 + 1 人置信度 +
  *   17×3 关键点（x, y, score），关键点顺序见 shared/types.ts 的 RawPose 注释。
@@ -42,7 +43,7 @@ export const LETTERBOX_PAD_VALUE = 114;
 
 /**
  * COCO 80 类名称，顺序与 coco-yolo11n.onnx 内嵌 metadata 的 names 完全一致。
- * 本系统只使用：person(0)、cell phone(67)。
+ * 本系统使用：person(0)、cell phone(67) 与车辆类 car(2)/motorcycle(3)/bus(5)/truck(7)。
  */
 export const COCO_CLASS_NAMES: readonly string[] = [
   'person',
@@ -129,9 +130,23 @@ export const COCO_CLASS_NAMES: readonly string[] = [
 
 export const COCO_PERSON_CLASS_ID = 0;
 export const COCO_CELL_PHONE_CLASS_ID = 67;
-/** coco 模型只输出这两类（其它 78 类一律丢弃）。 */
+/** v1.2 车辆类：car / motorcycle / bus / truck（bicycle 暂不启用，避免增加后处理与误报面）。 */
+export const COCO_CAR_CLASS_ID = 2;
+export const COCO_MOTORCYCLE_CLASS_ID = 3;
+export const COCO_BUS_CLASS_ID = 5;
+export const COCO_TRUCK_CLASS_ID = 7;
+export const COCO_VEHICLE_CLASS_IDS: readonly number[] = [
+  COCO_CAR_CLASS_ID,
+  COCO_MOTORCYCLE_CLASS_ID,
+  COCO_BUS_CLASS_ID,
+  COCO_TRUCK_CLASS_ID,
+];
+/** 车辆类在输出中的标签（与 COCO_CLASS_NAMES 对应，供分析器/测试引用）。 */
+export const COCO_VEHICLE_LABELS: readonly string[] = ['car', 'motorcycle', 'bus', 'truck'];
+/** coco 模型只输出这些类（其余一律丢弃）。 */
 export const COCO_KEPT_CLASS_IDS: readonly number[] = [
   COCO_PERSON_CLASS_ID,
+  ...COCO_VEHICLE_CLASS_IDS,
   COCO_CELL_PHONE_CLASS_ID,
 ];
 

@@ -43,6 +43,8 @@ import {
   Spinner,
 } from '../components/ui';
 import {
+  RULE_ENGINE_LABEL,
+  RULE_SCOPE_LABEL,
   buildEventsCsv,
   eventMessage,
   eventTitle,
@@ -50,7 +52,9 @@ import {
   formatDateTime,
   formatShortDateTime,
   friendlyError,
+  ruleMeta,
 } from '../lib/format';
+import { eventMetaFacts, eventTrackTag } from '../lib/overlayModel';
 import {
   countByRule,
   countByStatus,
@@ -633,6 +637,11 @@ export function EventsPage({
     const name = selected?.meta?.zoneName;
     return typeof name === 'string' && name ? name : '—';
   })();
+  /** v1.2 扩展规则的关键证据（车辆类型/间距、人数/上限、启发式分数等） */
+  const selectedFacts = selected ? eventMetaFacts(selected) : [];
+  const selectedEngine = selected
+    ? `${RULE_ENGINE_LABEL[ruleMeta(selected.type).engine]} · ${RULE_SCOPE_LABEL[ruleMeta(selected.type).scope]}`
+    : '—';
 
   return (
     <div
@@ -705,7 +714,7 @@ export function EventsPage({
             type="search"
             className="ev-search-input"
             data-testid="events-search"
-            placeholder="搜索标题、人员、摄像头"
+            placeholder="搜索标题、规则、人员、摄像头"
             aria-label="搜索事件"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -938,9 +947,12 @@ export function EventsPage({
                             <Clock3 size={11} aria-hidden="true" />
                             {formatShortDateTime(event.triggeredAt)}
                           </span>
-                          <span>
-                            <UserRound size={11} aria-hidden="true" />#{event.trackId}
-                          </span>
+                          {eventTrackTag(event) ? (
+                            <span>
+                              <UserRound size={11} aria-hidden="true" />
+                              {eventTrackTag(event)!.replace(/^人员\s*/, '')}
+                            </span>
+                          ) : null}
                           <span className="event-row-camera">
                             <Camera size={11} aria-hidden="true" />
                             {event.cameraName || event.cameraId}
@@ -1136,9 +1148,19 @@ export function EventsPage({
                     <dd className="num">{confidenceText}</dd>
                   </div>
                   <div>
+                    <dt>规则引擎</dt>
+                    <dd>{selectedEngine}</dd>
+                  </div>
+                  <div>
                     <dt>所属区域</dt>
                     <dd>{zoneName}</dd>
                   </div>
+                  {selectedFacts.map((fact) => (
+                    <div key={fact.label} className="case-meta-fact">
+                      <dt>{fact.label}</dt>
+                      <dd className="num">{fact.value}</dd>
+                    </div>
+                  ))}
                   <div>
                     <dt>快照文件</dt>
                     <dd className="mono">{selected.snapshotFile || '—'}</dd>

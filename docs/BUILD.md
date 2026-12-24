@@ -218,6 +218,7 @@ sha256sum -c SHA256SUMS.txt
 | `node scripts/smoke-electron.mjs --packaged` | 启动 `release/win-unpacked/安修卫士.exe`（打包后运行时；自动跳过 `chrome_crashpad_handler.exe`、卸载器、`elevate.exe` 等辅助 exe） |
 | `node scripts/smoke-electron.mjs --check` | 只检查前置条件（构建产物、playwright-core、Electron 包/打包 exe、样例图），**不启动、不下载**；任何平台可用 |
 | `SMOKE_EXECUTABLE=<path> node scripts/smoke-electron.mjs --packaged` | 指定其它打包 exe |
+| `node scripts/smoke-electron.mjs --user-data-dir=<dir>` | 显式指定 Chromium profile 目录（dev 默认已隔离；packaged 模式可借此避免写入真实 `%APPDATA%\AutoRepairGuard`） |
 
 检查内容：
 
@@ -240,9 +241,14 @@ sha256sum -c SHA256SUMS.txt
 
 - 脚本用 `AR_DATA_DIR` 把应用数据重定向到 `test-results/electron-smoke-data/<label>`（不在报告 artifact 内），避免污染真实用户配置；
   会删除 `ELECTRON_RUN_AS_NODE`、`NODE_OPTIONS`、`VITE_DEV_SERVER_URL` 以免误连开发服务器。
+- dev 模式额外传 `--user-data-dir=test-results/electron-smoke-profile/<label>`，隔离 Chromium 自身的 profile
+  （Session Storage/Preferences/DIPS 等）：每次运行前重建、结束后保留用于诊断，位于 gitignored 的 `test-results/`，
+  不会写入真实 `%APPDATA%\AutoRepairGuard`。若调用方已在命令行或 `SMOKE_ELECTRON_ARGS` 中提供 `--user-data-dir`，
+  则尊重该值、不再追加默认目录。packaged 模式保持原启动参数；如需隔离其 profile，请显式传入 `--user-data-dir=<dir>`。
 - dev 模式首次运行会触发 Electron 二进制懒下载；如果下载失败会明确报出并退出 1。
-- 可选 `SMOKE_ELECTRON_ARGS` 传额外 Chromium 开关（空白分隔，例如 `--disable-gpu`），用于排查 runner 的
-  GPU/渲染问题。
+- 可选 `SMOKE_ELECTRON_ARGS` 传额外 Chromium 开关（空白分隔，例如 `--disable-gpu` 或
+  `--user-data-dir=D:\path\profile`；含 `--user-data-dir` 时不再追加 dev 默认隔离目录），用于排查 runner 的
+  GPU/渲染问题或指定 profile。
 - 检测链路断言失败也会让冒烟脚本以非 0 退出，但 workflow 中冒烟步骤仍是 `continue-on-error: true`，
   因此**不会阻断 exe 产物**；失败原因见报告与 `electron-smoke-report`。若要单独排查，可在 Windows 桌面会话或
   带 Xvfb 的 Linux 上直接运行脚本（dev 模式需先 `npm run build`；packaged 模式需先完成 electron-builder）。

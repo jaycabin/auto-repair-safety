@@ -7,6 +7,7 @@ import type {
   NormalizedPoint,
   PersonAnalysis,
   Posture,
+  PpeState,
   RawDetection,
   RawPose,
   RuleKey,
@@ -16,14 +17,21 @@ import type {
   Zone,
 } from '../shared/types';
 import {
+  DEFAULT_OCCUPANCY_LIMIT,
+  DEFAULT_VEHICLE_PROXIMITY,
   MIN_PERSON_HEIGHT,
+  OCCUPANCY_LIMIT_MAX,
+  OCCUPANCY_LIMIT_MIN,
   POSTURE_LABELS,
   RULE_META,
   RULE_KEYS,
   THRESHOLDS,
+  VEHICLE_PROXIMITY_MAX,
+  VEHICLE_PROXIMITY_MIN,
   isRuleSupportedByProfile,
 } from '../shared/defaults';
 import { isScheduleActive } from '../shared/schedule';
+import { PPE_HEURISTIC_MIN_PERSON_HEIGHT } from '../vision/heuristicConstants';
 import { normalizeModelProfile, profileSupportsModel } from '../vision/profiles';
 
 // 档位→规则支持矩阵以 src/shared/defaults.ts 为唯一来源（UI/后端共用）；这里原样再导出便于既有引用。
@@ -75,6 +83,47 @@ export const BEHAVIOR_THRESHOLDS = {
   smokeElbowMaxDeg: SMOKE_ELBOW_MAX_DEG,
 } as const;
 
+/* ---------------------------- v1.2 扩展规则阈值 ---------------------------- */
+/* 扩展规则默认关闭；车辆/人数/启发式阈值均保守取值，误报率需现场验证。 */
+
+/** COCO 车辆检测标签（与 vision/yolo.ts 的 COCO_KEPT_CLASS_IDS 对齐）。 */
+const VEHICLE_LABELS: readonly string[] = ['car', 'motorcycle', 'bus', 'truck'];
+/** 车辆跟踪：IoU 匹配阈值。 */
+const VEHICLE_TRACK_IOU_MATCH = 0.2;
+/** 车辆跟踪：IoU 不足时允许按中心距离匹配的上限（归一化画面距离）。 */
+const VEHICLE_CENTER_MATCH = 0.18;
+/** 车辆轨迹最大未观测时长（毫秒）。 */
+const VEHICLE_MAX_AGE_MS = 2500;
+/** 行驶车辆判定：EMA 中心速度下限（归一化画面位移/秒）。静止/轻微抖动不触发。 */
+const VEHICLE_MOVING_SPEED = 0.06;
+/** 车辆速度 EMA 的旧值权重（0.5 = 新旧各半）。 */
+const VEHICLE_SPEED_DECAY = 0.5;
+const VEHICLE_MAX_SPEED = 4;
+
+/** 人员 PPE 启发式证据标签 → 规则与正/负向。 */
+type HeuristicRuleKey = 'goggles' | 'gloves' | 'mask';
+const HEURISTIC_EVIDENCE_LABELS: Record<string, { key: HeuristicRuleKey; positive: boolean }> = {
+  goggles: { key: 'goggles', positive: true },
+  nogoggles: { key: 'goggles', positive: false },
+  glove: { key: 'gloves', positive: true },
+  noglove: { key: 'gloves', positive: false },
+  mask: { key: 'mask', positive: true },
+  nomask: { key: 'mask', positive: false },
+};
+
+/** 对外暴露的扩展规则阈值快照（报告/测试用，避免魔法数字散落）。 */
+export const EXTENDED_THRESHOLDS = {
+  vehicleMovingSpeed: VEHICLE_MOVING_SPEED,
+  vehicleTrackIouMatch: VEHICLE_TRACK_IOU_MATCH,
+  vehicleCenterMatch: VEHICLE_CENTER_MATCH,
+  vehicleMaxAgeMs: VEHICLE_MAX_AGE_MS,
+  /** 分析器对 goggles/gloves/mask 做缺失兜底所需的最小人物框高度（归一化）。 */
+  heuristicMinPersonHeight: PPE_HEURISTIC_MIN_PERSON_HEIGHT,
+  /** 未提供 params 时 occupancy/vehicle 的默认值（与 shared/defaults 一致）。 */
+  defaultOccupancyLimit: DEFAULT_OCCUPANCY_LIMIT,
+  defaultVehicleProximity: DEFAULT_VEHICLE_PROXIMITY,
+} as const;
+
 /** 某档位下可用的规则列表（支持矩阵来自 shared/defaults.ts，供 UI 标记“不可用”与测试）。 */
 export function supportedRulesForProfile(profile: ModelProfile): RuleKey[] {
   return RULE_KEYS.filter((key) => isRuleSupportedByProfile(profile, key));
@@ -99,6 +148,32 @@ interface Track {
   prevTs: number;
   speed: number;
   timers: Record<RuleKey, RuleTimer>;
+}
+
+interface VehicleTrack {
+  id: number;
+  label: string;
+  box: NormalizedBox;
+  lastSeen: number;
+  prevCenter: NormalizedPoint;
+  /** EMA 中心速度（归一化画面位移/秒） */
+  speed: number;
+}
+
+/** 场景级规则（事件不带 trackId）：全局计时器与冷却独立于人员轨迹。 */
+type SceneRuleKey = 'occupancy' | 'fire' | 'smoke';
+
+interface HeuristicEvidenceBucket {
+  positives: RawDetection[];
+  negatives: RawDetection[];
+}
+
+type HeuristicBuckets = Record<HeuristicRuleKey, HeuristicEvidenceBucket>;
+
+interface HeuristicResolution {
+  state: PpeState;
+  source: 'positive' | 'negative' | 'fallback' | 'none';
+  score?: number;
 }
 
 interface Candidate {
@@ -376,6 +451,95 @@ function round3(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
+/**
+ * 归一化框之间的“近似框间距”：两框最近边缘的欧氏距离（重叠/相接为 0）。
+ * 车辆接近判定与测试共用。
+ */
+export function normalizedBoxGap(a: NormalizedBox, b: NormalizedBox): number {
+  const dx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w));
+  const dy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h));
+  return Math.hypot(dx, dy);
+}
+
+/** occupancy.params.limit：缺省/非法回退默认值，夹取 1..50 并取整。 */
+function occupancyLimitOf(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_OCCUPANCY_LIMIT;
+  return Math.round(Math.min(OCCUPANCY_LIMIT_MAX, Math.max(OCCUPANCY_LIMIT_MIN, value)));
+}
+
+/** vehicle.params.proximity：缺省/非法回退默认值，夹取 0.01..0.30。 */
+function vehicleProximityOf(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_VEHICLE_PROXIMITY;
+  return Math.min(VEHICLE_PROXIMITY_MAX, Math.max(VEHICLE_PROXIMITY_MIN, value));
+}
+
+/**
+ * PPE 启发式状态判定（goggles/gloves/mask 共用）：
+ * - 规则未启用 / 当前档位不支持 / 人物过小 → unknown（不凭“无证据”判缺失）；
+ * - 有达到灵敏度门限的正/负证据 → ok / missing（两者都有时负向分数不低 0.05 以上则判 missing，
+ *   与既有 hat/nohat 规则口径一致）；
+ * - 有证据但全部低于灵敏度门限 → unknown（不把“弱证据被过滤”当成缺失）；
+ * - 完全没有证据 → 仅当人物足够大且面部/手部可见（canJudge）才兜底判 missing，否则 unknown。
+ */
+function resolveHeuristicState(
+  enabled: boolean,
+  supported: boolean,
+  tooSmall: boolean,
+  canJudge: boolean,
+  threshold: number,
+  bucket: HeuristicEvidenceBucket | undefined,
+): HeuristicResolution {
+  if (!enabled || !supported || tooSmall) return { state: 'unknown', source: 'none' };
+  const positives = bucket?.positives ?? [];
+  const negatives = bucket?.negatives ?? [];
+  if (positives.length === 0 && negatives.length === 0) {
+    return canJudge ? { state: 'missing', source: 'fallback' } : { state: 'unknown', source: 'none' };
+  }
+  const topPositive = highest(positives.filter((det) => det.score >= threshold));
+  const topNegative = highest(negatives.filter((det) => det.score >= threshold));
+  if (topPositive && topNegative) {
+    if (topNegative.score >= topPositive.score - 0.05) {
+      return { state: 'missing', source: 'negative', score: round3(topNegative.score) };
+    }
+    return { state: 'ok', source: 'positive', score: round3(topPositive.score) };
+  }
+  if (topNegative) return { state: 'missing', source: 'negative', score: round3(topNegative.score) };
+  if (topPositive) return { state: 'ok', source: 'positive', score: round3(topPositive.score) };
+  // 有证据但均低于当前灵敏度门限：证据不足，保持未知（不走缺失兜底）。
+  return { state: 'unknown', source: 'none' };
+}
+
+const HEURISTIC_ITEM_LABELS: Record<HeuristicRuleKey, { item: string; region: string }> = {
+  goggles: { item: '护目镜', region: '眼部区域未检测到护目镜覆盖' },
+  gloves: { item: '手套', region: '手部未检测到手套覆盖' },
+  mask: { item: '口罩', region: '下半脸未检测到口罩覆盖' },
+};
+
+function heuristicEventDetail(trackId: number, key: HeuristicRuleKey, res: HeuristicResolution): string {
+  const labels = HEURISTIC_ITEM_LABELS[key];
+  if (res.source === 'negative') {
+    const scoreText = res.score === undefined ? '' : `（启发式分数 ${res.score.toFixed(2)}）`;
+    return `人员 #${trackId}：${labels.region}${scoreText}`;
+  }
+  if (res.source === 'fallback') {
+    return `人员 #${trackId}：人物足够大且${key === 'gloves' ? '手部' : '面部'}可见，但未获得${labels.item}证据（兜底判缺失）`;
+  }
+  return '';
+}
+
+function heuristicEventMeta(
+  candidateScore: number,
+  res: HeuristicResolution,
+  threshold: number,
+): EventRecord['meta'] {
+  return {
+    confidence: res.score ?? round3(candidateScore),
+    ...(res.score !== undefined ? { heuristicScore: res.score } : {}),
+    heuristicThreshold: threshold,
+    heuristicSource: res.source,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* 规则引擎                                                            */
 /* ------------------------------------------------------------------ */
@@ -383,10 +547,92 @@ function round3(value: number): number {
 export class SafetyAnalyzer {
   private tracks = new Map<number, Track>();
   private nextTrackId = 1;
+  private vehicleTracks = new Map<number, VehicleTrack>();
+  private nextVehicleId = 1;
+  /** 场景级规则全局计时（occupancy/fire/smoke），随 reset() 清空。 */
+  private sceneTimers: Record<SceneRuleKey, RuleTimer> = { occupancy: {}, fire: {}, smoke: {} };
 
+  /** 重置全部轨迹、车辆跟踪与场景级规则计时（切换画面源/清空事件时由主进程调用）。 */
   reset(): void {
     this.tracks.clear();
     this.nextTrackId = 1;
+    this.vehicleTracks.clear();
+    this.nextVehicleId = 1;
+    this.sceneTimers = { occupancy: {}, fire: {}, smoke: {} };
+  }
+
+  /**
+   * 车辆跟踪：IoU 优先、中心距离兜底的贪心匹配；速度按 EMA 估计（归一化画面位移/秒）。
+   * 返回本帧匹配到的车辆轨迹（静止车辆也会返回，是否触发由规则判定）。
+   */
+  private updateVehicles(detections: RawDetection[], now: number, threshold: number): VehicleTrack[] {
+    for (const [id, track] of this.vehicleTracks) {
+      if (now - track.lastSeen > VEHICLE_MAX_AGE_MS) this.vehicleTracks.delete(id);
+    }
+    const candidates = detections
+      .filter(
+        (det) =>
+          det.model === 'coco' &&
+          VEHICLE_LABELS.includes(det.label) &&
+          det.score >= threshold &&
+          validBox(det.box),
+      )
+      .sort((a, b) => b.score - a.score);
+    const used = new Set<number>();
+    const active: VehicleTrack[] = [];
+    for (const det of candidates) {
+      const center = centerOf(det.box);
+      let best: VehicleTrack | undefined;
+      let bestMetric = 0;
+      for (const track of this.vehicleTracks.values()) {
+        if (used.has(track.id)) continue;
+        const overlap = iou(track.box, det.box);
+        const centerDistance = Math.hypot(center.x - track.prevCenter.x, center.y - track.prevCenter.y);
+        let metric = 0;
+        if (overlap >= VEHICLE_TRACK_IOU_MATCH) {
+          metric = 1 + overlap;
+        } else if (centerDistance <= VEHICLE_CENTER_MATCH) {
+          metric = 0.5 + (1 - centerDistance / VEHICLE_CENTER_MATCH) * 0.4;
+        }
+        if (metric > bestMetric) {
+          bestMetric = metric;
+          best = track;
+        }
+      }
+      let track: VehicleTrack;
+      if (best) {
+        track = best;
+        const gapMs = now - track.lastSeen;
+        if (gapMs > MAX_OBSERVATION_GAP_MS) {
+          // 间隔过长：不把跨场景位移当速度。
+          track.speed = 0;
+        } else if (gapMs > 30) {
+          const rawSpeed =
+            Math.hypot(center.x - track.prevCenter.x, center.y - track.prevCenter.y) / (gapMs / 1000);
+          track.speed = Math.min(
+            VEHICLE_MAX_SPEED,
+            track.speed * VEHICLE_SPEED_DECAY + rawSpeed * (1 - VEHICLE_SPEED_DECAY),
+          );
+        }
+        track.label = det.label;
+        track.box = det.box;
+        track.prevCenter = center;
+        track.lastSeen = now;
+      } else {
+        track = {
+          id: this.nextVehicleId++,
+          label: det.label,
+          box: det.box,
+          lastSeen: now,
+          prevCenter: center,
+          speed: 0,
+        };
+        this.vehicleTracks.set(track.id, track);
+      }
+      used.add(track.id);
+      active.push(track);
+    }
+    return active;
   }
 
   analyze(input: AnalyzeInput): AnalyzeOutput {
@@ -528,6 +774,53 @@ export class SafetyAnalyzer {
     // 5) 手机检测
     const phones = detections.filter((d) => d.model === 'coco' && d.label === 'cell phone' && d.score >= thresholds.phone);
 
+    // 5.1) 车辆跟踪（车辆接近规则用；静止车辆不触发）
+    const activeVehicles = this.updateVehicles(detections, now, thresholds.vehicle);
+
+    // 5.2) 扩展启发式证据：goggles/gloves/mask 正/负证据按人员归属；fire/smoke 为场景证据
+    const heuristicDetections = detections.filter((d) => d.model === 'heuristic' && validBox(d.box));
+    const heuristicBuckets = new Map<number, HeuristicBuckets>();
+    for (const { track } of candidateTrack) {
+      heuristicBuckets.set(track.id, {
+        goggles: { positives: [], negatives: [] },
+        gloves: { positives: [], negatives: [] },
+        mask: { positives: [], negatives: [] },
+      });
+    }
+    for (const det of heuristicDetections) {
+      const mapping = HEURISTIC_EVIDENCE_LABELS[det.label];
+      if (!mapping) continue;
+      const center = centerOf(det.box);
+      const faceEvidence = mapping.key !== 'gloves';
+      let owner: number | null = null;
+      let ownerArea = Infinity;
+      for (const { track } of candidateTrack) {
+        const b = track.box;
+        // 面部证据（眼带/下半脸）只在人框上半部归属，手部证据允许少量外扩（手可能伸出人框）。
+        const margin = faceEvidence ? 0.03 : 0.08;
+        if (center.x < b.x - margin || center.x > b.x + b.w + margin) continue;
+        if (center.y < b.y - margin || center.y > b.y + b.h + margin) continue;
+        if (faceEvidence && center.y > b.y + b.h * 0.5) continue;
+        const area = boxArea(b);
+        if (area < ownerArea) {
+          ownerArea = area;
+          owner = track.id;
+        }
+      }
+      if (owner === null) continue;
+      const buckets = heuristicBuckets.get(owner);
+      if (!buckets) continue;
+      if (mapping.positive) buckets[mapping.key].positives.push(det);
+      else buckets[mapping.key].negatives.push(det);
+    }
+    const fireDetection = highest(
+      heuristicDetections.filter((det) => det.label === 'fire' && det.score >= thresholds.heuristic),
+    );
+    const smokeDetection = highest(
+      heuristicDetections.filter((det) => det.label === 'smoke' && det.score >= thresholds.heuristic),
+    );
+    const vehicleProximity = vehicleProximityOf(config.rules.vehicle?.params?.proximity);
+
     // 6) 逐人分析并驱动规则
     const events: EventRecord[] = [];
     const persons: PersonAnalysis[] = [];
@@ -636,6 +929,61 @@ export class SafetyAnalyzer {
           ? smokingEvidence(pose, box)
           : null;
 
+      // 扩展 PPE 启发式（goggles/gloves/mask，默认关闭）：
+      // 证据来自 worker 的局部覆盖统计；无证据时仅在人物足够大且面部/手部可见时兜底判缺失。
+      // 面部“可见”还要求能由双耳或双眼估计面部尺度（与 worker 侧判定一致），
+      // 否则只凭零散关键点无法判断佩戴与否，保持 unknown。
+      const kp = hasPose && pose ? pose.keypoints : undefined;
+      const faceScaleKnown =
+        !!kp && (countVisible(kp, [3, 4]) >= 2 || countVisible(kp, [1, 2]) >= 2);
+      const faceJudgeBase =
+        !!kp &&
+        faceScaleKnown &&
+        !tooSmall &&
+        box.h >= PPE_HEURISTIC_MIN_PERSON_HEIGHT &&
+        countVisible(kp, HEAD_KP) >= 2;
+      const canJudgeGoggles = faceJudgeBase && countVisible(kp!, [1, 2]) >= 1;
+      const canJudgeMask = faceJudgeBase && visible(kp![0]);
+      const canJudgeGloves =
+        !!kp &&
+        !tooSmall &&
+        box.h >= PPE_HEURISTIC_MIN_PERSON_HEIGHT &&
+        (visible(kp[9]) || visible(kp[10]));
+      const heuristicBucket = heuristicBuckets.get(track.id);
+      const gogglesRes = resolveHeuristicState(
+        config.rules.goggles.enabled,
+        isRuleSupportedByProfile(profile, 'goggles'),
+        tooSmall,
+        canJudgeGoggles,
+        thresholds.heuristic,
+        heuristicBucket?.goggles,
+      );
+      const glovesRes = resolveHeuristicState(
+        config.rules.gloves.enabled,
+        isRuleSupportedByProfile(profile, 'gloves'),
+        tooSmall,
+        canJudgeGloves,
+        thresholds.heuristic,
+        heuristicBucket?.gloves,
+      );
+      const maskRes = resolveHeuristicState(
+        config.rules.mask.enabled,
+        isRuleSupportedByProfile(profile, 'mask'),
+        tooSmall,
+        canJudgeMask,
+        thresholds.heuristic,
+        heuristicBucket?.mask,
+      );
+
+      // 车辆接近：仅“行驶中”车辆（EMA 速度达到阈值）参与，取与本人框最近的间距。
+      let nearVehicle: { vehicle: VehicleTrack; gap: number } | null = null;
+      for (const vehicle of activeVehicles) {
+        if (vehicle.speed < VEHICLE_MOVING_SPEED) continue;
+        const gap = normalizedBoxGap(box, vehicle.box);
+        if (gap > vehicleProximity) continue;
+        if (!nearVehicle || gap < nearVehicle.gap) nearVehicle = { vehicle, gap };
+      }
+
       persons.push({
         trackId: track.id,
         box,
@@ -644,6 +992,9 @@ export class SafetyAnalyzer {
         posture,
         helmet,
         vest,
+        goggles: gogglesRes.state,
+        gloves: glovesRes.state,
+        mask: maskRes.state,
         phone,
         restricted,
         underCar,
@@ -710,6 +1061,31 @@ export class SafetyAnalyzer {
         vest === 'missing' ? `人员 #${track.id}：躯干可见，未检测到反光背心` : '',
         RULE_META.vest.speech,
         { confidence: cand.score },
+      );
+      trigger(
+        'goggles',
+        gogglesRes.state === 'missing',
+        gogglesRes.state === 'missing' ? heuristicEventDetail(track.id, 'goggles', gogglesRes) : '',
+        RULE_META.goggles.speech,
+        gogglesRes.state === 'missing'
+          ? heuristicEventMeta(cand.score, gogglesRes, thresholds.heuristic)
+          : undefined,
+      );
+      trigger(
+        'gloves',
+        glovesRes.state === 'missing',
+        glovesRes.state === 'missing' ? heuristicEventDetail(track.id, 'gloves', glovesRes) : '',
+        RULE_META.gloves.speech,
+        glovesRes.state === 'missing'
+          ? heuristicEventMeta(cand.score, glovesRes, thresholds.heuristic)
+          : undefined,
+      );
+      trigger(
+        'mask',
+        maskRes.state === 'missing',
+        maskRes.state === 'missing' ? heuristicEventDetail(track.id, 'mask', maskRes) : '',
+        RULE_META.mask.speech,
+        maskRes.state === 'missing' ? heuristicEventMeta(cand.score, maskRes, thresholds.heuristic) : undefined,
       );
       trigger(
         'fall',
@@ -803,9 +1179,120 @@ export class SafetyAnalyzer {
             }
           : undefined,
       );
+      trigger(
+        'vehicle',
+        nearVehicle !== null,
+        nearVehicle
+          ? `人员 #${track.id}：行驶车辆（${nearVehicle.vehicle.label}）接近，近似框间距 ${nearVehicle.gap.toFixed(3)}（阈值 ${vehicleProximity}），车辆估速 ${nearVehicle.vehicle.speed.toFixed(2)} 归一化位移/秒`
+          : '',
+        RULE_META.vehicle.speech,
+        nearVehicle
+          ? {
+              confidence: cand.score,
+              vehicleType: nearVehicle.vehicle.label,
+              gap: round3(nearVehicle.gap),
+              speed: round3(nearVehicle.vehicle.speed),
+              proximity: round3(vehicleProximity),
+              vehicleTrackId: nearVehicle.vehicle.id,
+            }
+          : undefined,
+      );
     }
 
-    // 7) 清理本帧没有匹配上的超时轨迹（保留给下一帧匹配）
+    // 7) 场景级规则（occupancy / fire / smoke）：全局计时与冷却；事件不带 trackId。
+    const triggerScene = (
+      key: SceneRuleKey,
+      bad: boolean,
+      detail: string,
+      meta?: EventRecord['meta'],
+    ): void => {
+      const setting = config.rules[key];
+      const timer = this.sceneTimers[key];
+      // 与人员级规则同口径：未启用 / 档位不支持 / 时段外 / 条件不成立都清空确认计时（保留冷却）。
+      if (
+        !setting.enabled ||
+        !isRuleSupportedByProfile(profile, key) ||
+        !isScheduleActive(setting.schedule, now) ||
+        !bad
+      ) {
+        delete timer.firstBadAt;
+        return;
+      }
+      if (timer.firstBadAt === undefined) timer.firstBadAt = now;
+      const held = now - timer.firstBadAt;
+      const cooled = timer.lastAlertAt === undefined || now - timer.lastAlertAt >= setting.cooldownSec * 1000;
+      if (held >= setting.confirmSec * 1000 && cooled) {
+        timer.lastAlertAt = now;
+        const metaInfo = RULE_META[key];
+        events.push({
+          id: `evt-${now}-${randomUUID().slice(0, 8)}`,
+          type: key,
+          severity: metaInfo.severity,
+          cameraId: config.cameraId,
+          cameraName: config.cameraName,
+          // 场景级事件不带 trackId（occupancy/fire/smoke）
+          startedAt: timer.firstBadAt,
+          triggeredAt: now,
+          title: metaInfo.label,
+          message: metaInfo.speech,
+          detail,
+          ...(meta ? { meta } : {}),
+          reviewStatus: 'open',
+        });
+      }
+    };
+
+    // 人数超限：只统计本帧活跃且高度达到 MIN_PERSON_HEIGHT 的人员轨迹；全画面计数，不做 count zone。
+    const activePersonTracks = candidateTrack.filter(({ track }) => track.box.h >= MIN_PERSON_HEIGHT);
+    const occupancyCount = activePersonTracks.length;
+    const occupancyLimit = occupancyLimitOf(config.rules.occupancy?.params?.limit);
+    const occupancyBad = occupancyCount > occupancyLimit;
+    triggerScene(
+      'occupancy',
+      occupancyBad,
+      occupancyBad
+        ? `当前画面满足最小尺寸的活跃人员 ${occupancyCount} 人，超过上限 ${occupancyLimit} 人`
+        : '',
+      occupancyBad
+        ? {
+            count: occupancyCount,
+            limit: occupancyLimit,
+            trackIds: activePersonTracks.map(({ track }) => track.id),
+          }
+        : undefined,
+    );
+
+    // 火焰/烟雾：仅采信分数达到当前灵敏度门限（THRESHOLDS.heuristic）的启发式证据。
+    if (fireDetection) {
+      triggerScene(
+        'fire',
+        true,
+        `启发式火焰候选分数 ${fireDetection.score.toFixed(2)}（门限 ${thresholds.heuristic.toFixed(2)}）`,
+        {
+          confidence: round3(fireDetection.score),
+          threshold: thresholds.heuristic,
+          box: fireDetection.box,
+        },
+      );
+    } else {
+      triggerScene('fire', false, '');
+    }
+    if (smokeDetection) {
+      triggerScene(
+        'smoke',
+        true,
+        `启发式烟雾候选分数 ${smokeDetection.score.toFixed(2)}（门限 ${thresholds.heuristic.toFixed(2)}）`,
+        {
+          confidence: round3(smokeDetection.score),
+          threshold: thresholds.heuristic,
+          box: smokeDetection.box,
+        },
+      );
+    } else {
+      triggerScene('smoke', false, '');
+    }
+
+    // 8) 清理本帧没有匹配上的超时轨迹（保留给下一帧匹配）
     for (const [id, track] of this.tracks) {
       if (now - track.lastSeen > TRACK_MAX_AGE_MS) this.tracks.delete(id);
     }

@@ -16,6 +16,7 @@ import type {
 import { DEMO_H, DEMO_W, renderDemoScene } from '../lib/demoScene';
 import { primeAudio } from '../lib/audio';
 import { describeMediaError, friendlyError } from '../lib/format';
+import { normalizeSceneBoxes, type SceneDetectionBox } from '../lib/overlayModel';
 
 export type SourceMode = 'webcam' | 'file' | 'rtsp' | 'demo';
 export type RtspState = 'idle' | 'connecting' | 'running' | 'error';
@@ -54,6 +55,8 @@ export interface MonitorController {
   clearSourceError: () => void;
   detectError: string | null;
   persons: PersonAnalysis[];
+  /** 当前帧的车辆/火焰/烟雾场景框（t6 `DetectResult.sceneBoxes`；规则关闭时为空） */
+  sceneBoxes: SceneDetectionBox[];
   frameSize: FrameSize;
   latencyMs: number | null;
   inferenceMs: number | null;
@@ -139,6 +142,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
   const [sourceError, setSourceErrorState] = useState<string | null>(null);
   const [detectError, setDetectErrorState] = useState<string | null>(null);
   const [persons, setPersons] = useState<PersonAnalysis[]>([]);
+  const [sceneBoxes, setSceneBoxes] = useState<SceneDetectionBox[]>([]);
   const [frameSize, setFrameSizeState] = useState<FrameSize>({ width: 1280, height: 720 });
   const [latencyMs, setLatencyState] = useState<number | null>(null);
   const [inferenceMs, setInferenceState] = useState<number | null>(null);
@@ -433,6 +437,8 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
       setModelReadyState(true);
       setFrameHealthState(result.frameHealth ?? null);
       setPersons(Array.isArray(result.persons) ? result.persons : []);
+      // 逐帧场景框（t6 共享契约）：主进程按规则/档位/阈值过滤；旧主进程缺省时回退为空数组
+      setSceneBoxes(normalizeSceneBoxes(result.sceneBoxes));
       const roundTrip =
         typeof result.timings?.roundTripMs === 'number' ? result.timings.roundTripMs : elapsed;
       setLatencyState(Math.max(0, Math.round(roundTrip)));
@@ -559,6 +565,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
         setStartingState(false);
         startingRef.current = false;
         setPersons([]);
+        setSceneBoxes([]);
         setFpsState(0);
         setLatencyState(null);
         setInferenceState(null);
@@ -587,6 +594,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     setRunningState(false);
     setStartingState(false);
     setPersons([]);
+    setSceneBoxes([]);
     setFpsState(0);
     setLatencyState(null);
     setInferenceState(null);
@@ -659,6 +667,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
       setDetectErrorState(null);
       setFrameHealthState(null);
       setPersons([]);
+      setSceneBoxes([]);
       setFpsState(0);
       setLatencyState(null);
       setInferenceState(null);
@@ -954,6 +963,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
 
   const clearOverlay = useCallback(() => {
     setPersons([]);
+    setSceneBoxes([]);
     setDetectErrorState(null);
   }, []);
 
@@ -1019,6 +1029,7 @@ export function useMonitor(options: UseMonitorOptions): MonitorController {
     clearSourceError,
     detectError,
     persons,
+    sceneBoxes,
     frameSize,
     latencyMs,
     inferenceMs,

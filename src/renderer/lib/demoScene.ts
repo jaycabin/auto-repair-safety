@@ -23,6 +23,10 @@ export interface DemoActor {
   posture: Posture;
   helmet: PpeState;
   vest: PpeState;
+  /** v1.2 扩展 PPE：演示数据与 mock 检测结果共用；unknown 不显示缺失标签 */
+  goggles: PpeState;
+  gloves: PpeState;
+  mask: PpeState;
   phone: boolean;
   restricted: boolean;
   underCar: boolean;
@@ -30,6 +34,9 @@ export interface DemoActor {
   keypoints: Keypoint[];
   hasHelmet: boolean;
   hasVest: boolean;
+  hasGoggles: boolean;
+  hasGloves: boolean;
+  hasMask: boolean;
   phase: number;
 }
 
@@ -166,7 +173,18 @@ export function getDemoActors(nowMs: number, zones: Zone[]): DemoActor[] {
   const actors: DemoActor[] = [];
 
   const push = (
-    partial: Omit<DemoActor, 'restricted' | 'underCar' | 'inZones' | 'inZones' | 'keypoints' | 'hasHelmet' | 'hasVest'>,
+    partial: Omit<
+      DemoActor,
+      | 'restricted'
+      | 'underCar'
+      | 'inZones'
+      | 'keypoints'
+      | 'hasHelmet'
+      | 'hasVest'
+      | 'hasGoggles'
+      | 'hasGloves'
+      | 'hasMask'
+    >,
   ) => {
     const feet = footPoint(partial.box, partial.posture);
     const hits = enabledZones.filter((zone) => pointInPolygon(feet, zone.points));
@@ -177,6 +195,9 @@ export function getDemoActors(nowMs: number, zones: Zone[]): DemoActor[] {
       inZones: hits.map((zone) => zone.name),
       hasHelmet: partial.helmet === 'ok',
       hasVest: partial.vest === 'ok',
+      hasGoggles: partial.goggles === 'ok',
+      hasGloves: partial.gloves === 'ok',
+      hasMask: partial.mask === 'ok',
       keypoints: buildKeypoints(partial.box, partial.posture, partial.phone),
     });
   };
@@ -189,6 +210,9 @@ export function getDemoActors(nowMs: number, zones: Zone[]): DemoActor[] {
     posture: 'walking',
     helmet: 'missing',
     vest: 'ok',
+    goggles: 'missing',
+    gloves: 'ok',
+    mask: 'ok',
     phone: false,
     phase: 0.4,
   });
@@ -201,6 +225,9 @@ export function getDemoActors(nowMs: number, zones: Zone[]): DemoActor[] {
     posture: 'standing',
     helmet: 'ok',
     vest: 'missing',
+    goggles: 'ok',
+    gloves: 'missing',
+    mask: 'missing',
     phone: false,
     phase: 1.7,
   });
@@ -213,6 +240,9 @@ export function getDemoActors(nowMs: number, zones: Zone[]): DemoActor[] {
     posture: 'crouching',
     helmet: 'missing',
     vest: 'missing',
+    goggles: 'missing',
+    gloves: 'missing',
+    mask: 'missing',
     phone: true,
     phase: 2.6,
   });
@@ -226,6 +256,9 @@ export function getDemoActors(nowMs: number, zones: Zone[]): DemoActor[] {
       posture: 'lying',
       helmet: 'ok',
       vest: 'ok',
+      goggles: 'ok',
+      gloves: 'ok',
+      mask: 'unknown',
       phone: false,
       phase: 0.9,
     });
@@ -248,6 +281,9 @@ export function getDemoActors(nowMs: number, zones: Zone[]): DemoActor[] {
       posture: 'standing',
       helmet: 'ok',
       vest: 'ok',
+      goggles: 'ok',
+      gloves: 'ok',
+      mask: 'ok',
       phone: false,
       phase: 3.3,
     });
@@ -794,6 +830,48 @@ function drawWorker(ctx: Ctx, actor: DemoActor, nowMs: number): void {
     helmet: '#f5b53a',
     helmetDark: '#d3901c',
     phone: '#0d151d',
+    mask: '#e6edf0',
+    maskShade: '#c4d1d7',
+    goggles: '#2b6b86',
+    gogglesFrame: '#12222c',
+    glove: '#d8a23c',
+  };
+  const handColor = actor.hasGloves ? P.glove : P.skin;
+
+  /** 演示画面中的护目镜/口罩（真实模式由检测模型/启发式判断，仅作画面示意） */
+  const drawFacePpe = (hx: number, hy: number, r: number) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(hx, hy, r, 0, Math.PI * 2);
+    ctx.clip();
+    if (actor.hasMask) {
+      ctx.fillStyle = P.mask;
+      rr(ctx, hx - r * 0.78, hy + r * 0.08, r * 1.56, r * 0.82, r * 0.32);
+      ctx.fill();
+      ctx.fillStyle = P.maskShade;
+      ctx.fillRect(hx - r * 0.5, hy + r * 0.34, r * 1.0, Math.max(1, r * 0.08));
+    }
+    ctx.restore();
+    if (actor.hasGoggles) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hx, hy, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = P.gogglesFrame;
+      ctx.lineWidth = Math.max(2, r * 0.16);
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(hx + side * r * 0.38, hy - r * 0.16, r * 0.34, r * 0.23, 0, 0, Math.PI * 2);
+        ctx.fillStyle = P.goggles;
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(hx - r * 0.72, hy - r * 0.16);
+      ctx.lineTo(hx + r * 0.72, hy - r * 0.16);
+      ctx.stroke();
+      ctx.restore();
+    }
   };
 
   // 脚下阴影
@@ -866,7 +944,7 @@ function drawWorker(ctx: Ctx, actor: DemoActor, nowMs: number): void {
     ctx.fill();
     // 手臂
     line(x + w * 0.3, bodyY - h * 0.1, x + w * 0.16, bodyY + h * 0.2, w * 0.07, actor.hasVest ? P.vestShade : P.shirt);
-    ctx.fillStyle = P.skin;
+    ctx.fillStyle = handColor;
     cap(x + w * 0.15, bodyY + h * 0.24, w * 0.045);
     // 头
     const hx = x + w * 0.11;
@@ -888,6 +966,7 @@ function drawWorker(ctx: Ctx, actor: DemoActor, nowMs: number): void {
       ctx.closePath();
       ctx.fill();
     }
+    drawFacePpe(hx, hy, w * 0.105);
     return;
   }
 
@@ -963,12 +1042,12 @@ function drawWorker(ctx: Ctx, actor: DemoActor, nowMs: number): void {
     const handY = headY + h * 0.04;
     line(cx + w * 0.26, shouldersY + h * 0.02, elbowX, elbowY, armW, actor.hasVest ? P.vestShade : P.shirt);
     line(elbowX, elbowY, handX, handY, armW * 0.85, P.skin);
-    ctx.fillStyle = P.skin;
+    ctx.fillStyle = handColor;
     cap(handX, handY, w * 0.065);
     drawPhone(handX + w * 0.02, handY - h * 0.015);
     // 左臂自然下垂
     line(cx - w * 0.26, shouldersY + h * 0.02, cx - w * 0.34, y + h * 0.52, armW, actor.hasVest ? P.vestShade : P.shirt);
-    ctx.fillStyle = P.skin;
+    ctx.fillStyle = handColor;
     cap(cx - w * 0.34, y + h * 0.53, w * 0.058);
   } else {
     const swing = actor.posture === 'walking' ? legSwing * 1.4 : 0;
@@ -976,7 +1055,7 @@ function drawWorker(ctx: Ctx, actor: DemoActor, nowMs: number): void {
       const endX = cx + side * w * 0.31 + (side === 1 ? -swing : swing);
       const endY = y + h * 0.53;
       line(cx + side * w * 0.26, shouldersY + h * 0.02, endX, endY, armW, actor.hasVest ? P.vestShade : P.shirt);
-      ctx.fillStyle = P.skin;
+      ctx.fillStyle = handColor;
       cap(endX, endY + h * 0.02, w * 0.058);
     }
   }
@@ -1014,6 +1093,7 @@ function drawWorker(ctx: Ctx, actor: DemoActor, nowMs: number): void {
     ctx.ellipse(cx + headR * 0.78, headY, headR * 0.24, headR * 0.42, -0.2, 0, Math.PI * 2);
     ctx.fill();
   }
+  drawFacePpe(cx, headY, headR);
 }
 
 /** 把合成车间画面绘制到目标 canvas context 上（会按目标尺寸缩放） */

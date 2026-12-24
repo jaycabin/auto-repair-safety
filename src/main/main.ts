@@ -22,6 +22,7 @@ import type {
   AuditRecord,
   BackupExportResult,
   BackupImportResult,
+  CameraProfile,
   ClearSamplesResult,
   DetectRequest,
   DetectResult,
@@ -29,6 +30,7 @@ import type {
   EventReviewBatchResult,
   EventReviewChange,
   ExportResult,
+  ExtendedRuleKey,
   JsonOpenResult,
   NotificationTestResult,
   RetentionRunResult,
@@ -41,7 +43,13 @@ import type {
   StorageInfo,
   WebhookChannel,
 } from '../shared/types';
-import { APP_NAME, APP_VERSION, normalizeConfig } from '../shared/defaults';
+import {
+  APP_NAME,
+  APP_VERSION,
+  EXTENDED_RULE_KEYS,
+  isRuleSupportedByProfile,
+  normalizeConfig,
+} from '../shared/defaults';
 import { AppStore } from './store';
 import { SafetyAnalyzer } from './analyzer';
 import { VisionClient } from './visionClient';
@@ -51,6 +59,8 @@ import { AuditLog } from './audit';
 import { SecurityService, type SessionId } from './security';
 import { StorageService } from './storage';
 import { ClipRecorder } from './clipRecorder';
+import { saveAnnotatedVideo } from './annotatedExport';
+import { buildSceneBoxes } from './sceneBoxes';
 import { NotificationService } from './notifications';
 import type { NotificationDispatchResult } from './notifications';
 
@@ -70,6 +80,7 @@ let clipRecorder: ClipRecorder | null = null;
 let notificationService: NotificationService;
 let tray: Tray | null = null;
 let isQuitting = false;
+let quitAfterAnnotatedExports = false;
 let autoRetentionTimer: ReturnType<typeof setInterval> | null = null;
 let muteShortcutRegistered = false;
 let fullscreenApplied = false;
@@ -77,6 +88,8 @@ let modelsDir: string;
 let detectQueue: Promise<unknown> = Promise.resolve();
 let visionEpoch = 0;
 let lastAnalysisNow = 0;
+/** 进行中的标注视频导出；窗口销毁或应用退出时中止（转码进程终止并清理临时文件）。 */
+const activeAnnotatedExports = new Set<AbortController>();
 
 function resolveDataDir(): string {
   if (process.env.AR_DATA_DIR) return resolve(process.env.AR_DATA_DIR);
@@ -124,11 +137,28 @@ function enqueueDetect<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
+/**
+ * 当前工位/配置下启用的扩展规则：规则已启用且当前模型档位支持。
+ * worker 只对其中 goggles/gloves/mask/fire/smoke 计算启发式证据；occupancy/vehicle 也会带上，
+ * 由服务端/分析器处理（worker 忽略不处理的键）。
+ */
+function enabledExtendedRulesFor(config: AppConfig, camera: CameraProfile): ExtendedRuleKey[] {
+  return EXTENDED_RULE_KEYS.filter(
+    (key): key is ExtendedRuleKey =>
+      camera.rules[key]?.enabled === true && isRuleSupportedByProfile(config.general.modelProfile, key),
+  );
+}
+
 function resetAnalysisSession(): void {
   visionEpoch += 1;
   analyzer?.reset();
   frameHealth?.reset();
   clipRecorder?.reset();
+  // 通知 worker 重置时序启发式状态（扩展规则）。没有 worker 时 reset 立即返回；
+  // 失败只记录日志，后续 detect 会按需重建 worker。
+  visionClient?.reset().catch((error) => {
+    console.warn('[main] 重置视觉 worker 时序状态失败:', error);
+  });
 }
 
 /* ---------------- 权限 / 审计 / 对话框辅助 ---------------- */
@@ -179,6 +209,23 @@ async function pickSaveJson(event: IpcMainInvokeEvent, title: string, defaultNam
     title,
     defaultPath: cleanFileName(defaultName, 'autorepairguard.json'),
     filters: [{ name: 'JSON 文件', extensions: ['json'] }],
+  };
+  const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return null;
+  return result.filePath;
+}
+
+/** 让用户选择标注视频（MP4）保存路径；defaultName 只作为建议文件名，不接受渲染层指定路径。 */
+async function pickSaveVideo(
+  event: IpcMainInvokeEvent,
+  title: string,
+  defaultName: string,
+): Promise<string | null> {
+  const parent = parentWindow(event);
+  const options = {
+    title,
+    defaultPath: defaultName,
+    filters: [{ name: 'MP4 视频', extensions: ['mp4'] }],
   };
   const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
   if (result.canceled || !result.filePath) return null;
@@ -441,8 +488,23 @@ function setupIpc(): void {
     requireUnlockedFor(event);
     const previous = store.loadConfig();
     const saved = store.saveConfig(input);
+    const previousCamera =
+      previous.cameras.find((camera) => camera.id === previous.activeCameraId) ?? previous.cameras[0];
+    const savedCamera =
+      saved.cameras.find((camera) => camera.id === saved.activeCameraId) ?? saved.cameras[0];
     if (previous.activeCameraId !== saved.activeCameraId || !sameSource(previous.activeSource, saved.activeSource)) {
       resetAnalysisSession();
+    } else if (previousCamera && savedCamera) {
+      // 关闭扩展规则（或切换模型档位导致规则不再可用）时，让 worker 丢弃对应时序状态，
+      // 避免以后重新启用时沿用旧证据；切换工位/视频源已由 resetAnalysisSession 全量重置。
+      const before = enabledExtendedRulesFor(previous, previousCamera);
+      const after = enabledExtendedRulesFor(saved, savedCamera);
+      const disabled = before.filter((key) => !after.includes(key));
+      if (disabled.length > 0) {
+        void visionClient?.reset(disabled).catch((error) => {
+          console.warn('[main] 重置已关闭扩展规则的时序状态失败:', error);
+        });
+      }
     }
     const sections = changedConfigSections(previous, saved);
     auditLog.append(
@@ -470,7 +532,11 @@ function setupIpc(): void {
           config.cameras.find((c) => c.id === config.activeCameraId) ??
           config.cameras[0];
         if (!camera) return errorDetectResult(request, '未配置摄像头');
-        const raw = await visionClient.detect(jpeg, config.general.modelProfile);
+        const enabledExtendedRules = enabledExtendedRulesFor(config, camera);
+        const raw = await visionClient.detect(jpeg, {
+          modelProfile: config.general.modelProfile,
+          enabledExtendedRules,
+        });
         if (epoch !== visionEpoch) {
           // 画面源/会话已切换，丢弃旧会话的在途结果，避免旧帧重建轨迹或写入事件。
           return {
@@ -481,9 +547,17 @@ function setupIpc(): void {
             height: raw.height,
             persons: [],
             events: [],
+            sceneBoxes: [],
             timings: { inferenceMs: raw.timings.totalMs, totalMs: performance.now() - start },
           } satisfies DetectResult;
         }
+        // 场景框（车辆/火焰/烟雾）逐帧透传：worker 的 raw.detections 已含车辆 COCO 框与 fire/smoke
+        // 启发式证据，这里按当前工位规则、灵敏度阈值与模型档位过滤，供实时叠加/标注导出一致使用。
+        const sceneBoxes = buildSceneBoxes(raw.detections, {
+          rules: camera.rules,
+          sensitivity: config.general.sensitivity,
+          modelProfile: config.general.modelProfile,
+        });
         // 规则计时使用主进程单调递增的接收时间，不信任渲染进程时钟（NTP/手动调整可能回拨）。
         const now = Math.max(Date.now(), lastAnalysisNow + 1);
         lastAnalysisNow = now;
@@ -534,6 +608,7 @@ function setupIpc(): void {
           height: raw.height,
           persons: analysis.persons,
           events: savedEvents,
+          sceneBoxes,
           timings: {
             inferenceMs: raw.timings.totalMs,
             totalMs: performance.now() - start,
@@ -635,6 +710,45 @@ function setupIpc(): void {
       return { saved: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
+
+  /**
+   * 标注视频导出：渲染层只提供录制数据与默认文件名；目标路径由主进程通过保存对话框获取，
+   * 不接受渲染层传入的写入路径。校验/转码/超时/取消/清理逻辑见 annotatedExport.ts。
+   */
+  ipcMain.handle(
+    'video:export-annotated',
+    async (event, data: unknown, defaultName: unknown): Promise<ExportResult> => {
+      const controller = new AbortController();
+      activeAnnotatedExports.add(controller);
+      const sender = event.sender;
+      const onSenderDestroyed = (): void => controller.abort();
+      if (!sender.isDestroyed()) sender.once('destroyed', onSenderDestroyed);
+      try {
+        const result = await saveAnnotatedVideo(data, defaultName, {
+          choosePath: (suggestedName) => pickSaveVideo(event, '导出标注视频', suggestedName),
+          fallbackStem: `安修卫士-标注视频-${timestampSlug()}`,
+          signal: controller.signal,
+        });
+        if (result.saved) {
+          try {
+            auditLog.append(
+              actorOfEvent(event),
+              'annotated_video_exported',
+              `标注视频：${basename(result.path ?? '')}`,
+            );
+          } catch (error) {
+            console.warn('[main] 记录标注视频导出审计失败:', error);
+          }
+        }
+        return result;
+      } catch (error) {
+        return { saved: false, error: error instanceof Error ? error.message : String(error) };
+      } finally {
+        activeAnnotatedExports.delete(controller);
+        if (!sender.isDestroyed()) sender.removeListener('destroyed', onSenderDestroyed);
+      }
+    },
+  );
 
   ipcMain.handle('json:open', async (event): Promise<JsonOpenResult> => {
     try {
@@ -953,12 +1067,30 @@ if (!gotSingleInstanceLock) {
     });
   });
 
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
     isQuitting = true;
+    // 有标注视频正在转码时先中止并等待其清理临时文件（最多 3 秒），再真正退出。
+    if (!quitAfterAnnotatedExports && activeAnnotatedExports.size > 0) {
+      event.preventDefault();
+      quitAfterAnnotatedExports = true;
+      for (const controller of activeAnnotatedExports) controller.abort();
+      const deadline = Date.now() + 3000;
+      const finishQuit = (): void => {
+        if (activeAnnotatedExports.size > 0 && Date.now() < deadline) {
+          setTimeout(finishQuit, 50);
+          return;
+        }
+        app.quit();
+      };
+      finishQuit();
+      return;
+    }
     if (autoRetentionTimer) {
       clearInterval(autoRetentionTimer);
       autoRetentionTimer = null;
     }
+    // 再次中止（幂等）：导出 handler 的 finally 会从集合中移除已收尾的导出。
+    for (const controller of activeAnnotatedExports) controller.abort();
     rtspStream?.stop();
     clipRecorder?.dispose();
     visionClient?.dispose();

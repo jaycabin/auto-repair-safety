@@ -10,62 +10,14 @@ import type {
 } from '../../shared/types';
 import { clamp } from '../lib/format';
 import { polygonCentroid } from '../lib/demoScene';
-
-type Tone = 'ok' | 'warn' | 'low' | 'danger' | 'unknown';
-
-const SKELETON_EDGES: Array<[number, number]> = [
-  [0, 1],
-  [0, 2],
-  [1, 3],
-  [2, 4],
-  [0, 5],
-  [0, 6],
-  [5, 6],
-  [5, 7],
-  [7, 9],
-  [6, 8],
-  [8, 10],
-  [5, 11],
-  [6, 12],
-  [11, 12],
-  [11, 13],
-  [13, 15],
-  [12, 14],
-  [14, 16],
-];
-
-function personTone(person: PersonAnalysis): Tone {
-  if (person.posture === 'lying' || person.restricted) return 'danger';
-  if (person.helmet === 'missing' || person.vest === 'missing') return 'warn';
-  if (person.phone) return 'low';
-  if (person.helmet === 'unknown' || person.vest === 'unknown' || person.posture === 'unknown') {
-    return 'unknown';
-  }
-  return 'ok';
-}
-
-function personFlags(person: PersonAnalysis): string[] {
-  const flags: string[] = [];
-  if (person.restricted) flags.push('进入禁区');
-  if (person.posture === 'lying') flags.push('疑似跌倒');
-  if (person.phone) flags.push('使用手机');
-  if (person.helmet === 'missing') flags.push('未戴安全帽');
-  if (person.vest === 'missing') flags.push('未穿反光背心');
-  return flags;
-}
-
-function personStatus(person: PersonAnalysis): string | null {
-  const flags = personFlags(person);
-  if (flags.length > 0) return flags.slice(0, 2).join(' · ');
-  if (
-    person.helmet === 'unknown' ||
-    person.vest === 'unknown' ||
-    person.posture === 'unknown'
-  ) {
-    return '无法判定';
-  }
-  return null;
-}
+import {
+  SKELETON_EDGES,
+  mergeSceneBoxes,
+  personStatus,
+  personTone,
+  type SceneDetectionBox,
+  type SceneHint,
+} from '../lib/overlayModel';
 
 function Skeleton({
   keypoints,
@@ -121,6 +73,9 @@ export function LiveOverlay({
   draftPoints,
   editKind,
   onMoveDraftPoint,
+  sceneBoxes,
+  sceneHints,
+  personExtraFlags,
 }: {
   frameSize: { width: number; height: number };
   persons: PersonAnalysis[];
@@ -130,11 +85,19 @@ export function LiveOverlay({
   draftPoints: NormalizedPoint[];
   editKind: ZoneKind;
   onMoveDraftPoint?: (index: number, point: NormalizedPoint) => void;
+  /** 逐帧场景框（t6 DetectResult.sceneBoxes）；与事件派生框合并绘制 */
+  sceneBoxes?: SceneDetectionBox[];
+  /** 最近窗口内的场景提示（事件派生）；用于场景框兜底与顶部提示条 */
+  sceneHints?: SceneHint[];
+  /** 人员轨迹 → 额外标签（车辆接近） */
+  personExtraFlags?: Record<number, string[]>;
 }) {
   const width = frameSize.width || 1280;
   const height = frameSize.height || 720;
   const rootRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  const extraFlags = personExtraFlags ?? {};
+  const mergedSceneBoxes = editing ? [] : mergeSceneBoxes(sceneBoxes, sceneHints);
   const draftPointsAttr = draftPoints
     .map((p) => `${clamp(p.x, 0, 1) * width},${clamp(p.y, 0, 1) * height}`)
     .join(' ');
@@ -173,8 +136,28 @@ export function LiveOverlay({
         ))}
 
         {!editing &&
+          mergedSceneBoxes.map((scene) => {
+            const x = clamp(scene.box.x, 0, 1) * width;
+            const y = clamp(scene.box.y, 0, 1) * height;
+            const w = clamp(scene.box.w, 0, 1) * width;
+            const h = clamp(scene.box.h, 0, 1) * height;
+            return (
+              <g key={scene.id} className={`scene-box-group scene-${scene.type}`}>
+                <rect
+                  className="scene-box"
+                  x={x}
+                  y={y}
+                  width={w}
+                  height={h}
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
+            );
+          })}
+
+        {!editing &&
           persons.map((person) => {
-            const tone = personTone(person);
+            const tone = personTone(person, extraFlags[person.trackId] ?? []);
             const box = person.box;
             const x = clamp(box.x, 0, 1) * width;
             const y = clamp(box.y, 0, 1) * height;
@@ -253,10 +236,21 @@ export function LiveOverlay({
           );
         })}
 
+      {!editing && (sceneHints?.length ?? 0) > 0 ? (
+        <div className="scene-tags" aria-hidden="true">
+          {sceneHints!.map((hint) => (
+            <span key={hint.id} className={`scene-tag scene-${hint.type}`}>
+              <span className="scene-tag-title">{hint.label}</span>
+              {hint.text ? <span className="scene-tag-text">{hint.text}</span> : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       {!editing &&
         persons.map((person) => {
-          const tone = personTone(person);
-          const status = personStatus(person);
+          const tone = personTone(person, extraFlags[person.trackId] ?? []);
+          const status = personStatus(person, extraFlags[person.trackId] ?? []);
           const box = person.box;
           const labelLeft = clamp(box.x * 100, 1, 62);
           const above = box.y > 0.18;

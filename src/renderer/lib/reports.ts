@@ -99,6 +99,13 @@ function buildSearchText(event: EventRecord): string {
   const meta = event.meta ?? {};
   const zoneName = typeof meta.zoneName === 'string' ? meta.zoneName : '';
   const rule = RULE_META[event.type];
+  // 场景级事件（occupancy/fire/smoke）没有人员编号，不生成 "#undefined" 之类的搜索词
+  const trackSearch =
+    typeof event.trackId === 'number' &&
+    Number.isFinite(event.trackId) &&
+    rule?.scope !== 'scene'
+      ? [`#${event.trackId}`, String(event.trackId)]
+      : [];
   return [
     event.id,
     event.title,
@@ -106,8 +113,7 @@ function buildSearchText(event: EventRecord): string {
     event.detail ?? '',
     event.cameraName ?? '',
     event.cameraId ?? '',
-    `#${event.trackId}`,
-    String(event.trackId ?? ''),
+    ...trackSearch,
     event.reviewNote ?? '',
     zoneName,
     rule?.label ?? '',

@@ -1,0 +1,43 @@
+﻿T5 F1 复验：录制 / 转码数据（2026-12-23，attempt 2；Node 22.24.0 / Electron 45.8.2）
+
+配置：7 条扩展规则全开 + occupancy.limit=1 + vehicle.proximity=0.08 + analysisFps=3 + standard。
+独立 UI 验收通过规则页 UI 保存并刷新后回读；稳定性脚本用 saveConfig 后刷新页面（page.reload），并在每次录制前/后同时校验 API 与磁盘 config.json。
+
+一、前一轮（attempt 1，F1 修复前，作为历史证据保留）
+- UI 验收第 2 轮：手动录制 2.5s（UI 显示 00:02）→ MP4 0.25s（45,095 B）；失败样本 attempt1-annotated-manual-0.25s-failure.mp4。
+- 稳定性脚本（fps=3，配置经 T7 复核发现直接 saveConfig 未刷新 React、可能回退；见下方说明）：
+  录制墙钟 2.83/2.69/2.81/2.80 s → MP4 未生成(>130,151 ms 超时)/1.35/1.82/1.70 s；
+  应用内转码 50,451/36,350/37,634 ms；主进程 332 s 累计 CPU 6,130.56 s ≈ 18.5 逻辑核。
+- 独立 ffmpeg CLI：85/102 ms（同一 WebM、相同参数）；fps=1 对照仍 23–25 s。
+- 说明：T7 指出 T5 旧稳定性脚本直接 preload.saveConfig 未刷新 React，配置可能被写回默认；T5 认可该脚本缺陷并在本轮修复（保存后 page.reload + 每轮前后 API/磁盘校验，均 apiOk/diskOk=true）。
+  但 attempt 1 的 UI 验收（0.25 s 样本）经规则页 UI 保存、回读 config.json（7 条启用 + limit=1），且实时画面出现扩展 PPE 标签，失败与配置回退无关；
+  ONNX 线程占满 CPU 的根因由 T7 修复与本次复验结果共同证实。
+
+二、本次（attempt 2，修复后）
+修复：engine.ts InferenceSession intra=min(4, cores-1)/inter=1（本机 20 逻辑核→4/1）；useAnnotationRecorder 改为 captureStream(10) 自动捕获 + 时长校验
+（墙钟≥1.5s 时要求 MP4 时长 ≥ max(1000ms, 墙钟×60%)，不足则 error 提示、不弹保存框、不调用导出）；smoke-electron dev 默认隔离 Chromium profile。
+
+1) 独立 UI 验收（verify.mjs，61 项全部 PASS）
+- 手动录制 2.5 s → MP4 2.60 s、228,189 B、H.264/yuv420p/640×360/10fps/无音轨；自停止点击到成功 toast 259 ms；1 s 抽帧成功（annotated-manual-frame-1s.png）。
+- 录制时长保护（注入离屏探测 video duration=0.2）：约 2.2 s 录制 → error toast「录制时长异常（已录制 2.2 秒，画面约 0.2 秒），已取消导出，请重试。」；
+  保存对话框调用次数 1→1（未弹框）；无文件、无 .part；回到待机。
+- 自动停止导出：MP4 5.50 s、372,989 B、H.264/yuv420p/640×360/无音轨；1 s 抽帧成功。
+- 取消保存 / 目标为目录失败反馈 / 审计 annotated_video_exported / 无麦克风 / 无出站请求 / 0 console+pageerror 均通过。
+- captureStream 调用参数 {10}，1 视频轨 0 音频轨；getUserMedia/getDisplayMedia 0 次。
+- 配置：保存后 reload 仍 7 启用+limit=1+proximity=0.08；录制前、多轮导出后均保持（API+磁盘）。
+
+2) 持续监控稳定性（manual-stability.mjs，ITERATIONS=3，fps=3，同一配置）
+- 配置在「保存并刷新后 / ITER1 前 / ITER2 前 / ITER3 前 / 录制结束后」全部 apiOk=true diskOk=true，
+  enabled=goggles,gloves,mask,occupancy,vehicle,fire,smoke limit=1 proximity=0.08 fps=3。
+- ITER1：录制墙钟 2,511 ms → MP4 2.50 s（221,365 B，H.264/yuv420p/640×360/10fps）；自停止到成功 toast 321 ms；WebM 390,670 B / 10fps。
+- ITER2：2,517 ms → 2.60 s（227,463 B）；316 ms；WebM 399,271 B。
+- ITER3：2,507 ms → 2.50 s（219,051 B）；317 ms；WebM 382,077 B。
+- failedIters=0；consoleErrors=0；1 s 抽帧 3/3 成功（stability-manual-1..3-frame-1s.png）。
+- 独立 ffmpeg CLI 对同一批 WebM、相同参数：88/90/86 ms。
+
+3) 对比结论
+- 录制时长：修复前 2.7–2.8 s 墙钟 → 1.35–1.82 s（3/3 短；另一次 0.25 s/2.5 s）；修复后 2.51–2.52 s 墙钟 → 2.50–2.60 s（3/3 一致）。
+- 应用内转码：修复前 36–50 s（一次 >130 s 无成品）；修复后 0.26–0.32 s。
+- 检测耗时：vision:check 三模型推理总耗时由 616 ms 降至 196 ms；含模型加载端到端由 961 ms 降至 429 ms（线程限制减少争用；同机同模型）。
+- 结论：F1 的录制时长与转码阻塞已消除；保护逻辑在注入异常时长时按预期拦截。
+

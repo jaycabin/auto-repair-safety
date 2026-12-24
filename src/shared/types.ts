@@ -3,16 +3,17 @@
  * 主进程、预加载、渲染进程、视觉 worker 与测试都必须以本文件为准。
  */
 
-export type RuleKey =
-  | 'helmet'
-  | 'vest'
-  | 'fall'
-  | 'phone'
-  | 'zone'
-  | 'running'
-  | 'sleeping'
-  | 'climbing'
-  | 'smoking';
+/** 基础规则（PPE / 姿态 / 手机 / 禁区） */
+export type CoreRuleKey = 'helmet' | 'vest' | 'fall' | 'phone' | 'zone';
+/** 行为规则（默认关闭） */
+export type BehaviorRuleKey = 'running' | 'sleeping' | 'climbing' | 'smoking';
+/** v1.2 扩展规则（实验性，默认关闭）：护目镜/手套/口罩、人数超限、车辆接近、火焰、烟雾 */
+export type ExtendedRuleKey = 'goggles' | 'gloves' | 'mask' | 'occupancy' | 'vehicle' | 'fire' | 'smoke';
+export type RuleKey = CoreRuleKey | BehaviorRuleKey | ExtendedRuleKey;
+/** 规则触发引擎：model=检测模型；heuristic=姿态/像素启发式；rule=几何/计数规则 */
+export type RuleEngine = 'heuristic' | 'model' | 'rule';
+/** 事件作用域：person=按人员轨迹触发；scene=场景级事件（不携带 trackId） */
+export type RuleScope = 'person' | 'scene';
 export type Severity = 'high' | 'medium' | 'low';
 export type Sensitivity = 'low' | 'standard' | 'high';
 /** 检测模型档位：标准（全部）、轻量（人员+PPE）、行为（人员+姿态） */
@@ -65,6 +66,16 @@ export interface Zone {
   schedule?: TimeWindow[];
 }
 
+/** 规则数值参数：v1.2 仅 occupancy（limit）与 vehicle（proximity）使用。 */
+export interface RuleParams {
+  /** occupancy：画面内允许同时作业的最大人数（1..50，默认 4） */
+  limit?: number;
+  /** vehicle：行驶车辆与人员近似框的接近阈值（归一化，0.01..0.30，默认 0.06） */
+  proximity?: number;
+  /** 预留给后续扩展规则的数值参数 */
+  [key: string]: number | undefined;
+}
+
 export interface RuleSettings {
   enabled: boolean;
   /** 条件持续多久后触发提醒（秒） */
@@ -73,6 +84,8 @@ export interface RuleSettings {
   cooldownSec: number;
   /** 可选：仅在指定时段生效；缺省或空数组表示全天 */
   schedule?: TimeWindow[];
+  /** 可选：规则数值参数；旧配置缺省时由 normalizeConfig/mergeRules 补齐默认值 */
+  params?: RuleParams;
 }
 
 export interface ZoneTemplate {
@@ -193,9 +206,15 @@ export interface AppConfig {
 /* ------------------------------------------------------------------ */
 
 export interface RawDetection {
-  /** coco: person / cell phone；ppe: person / hat / nohat / vest / novest */
-  model: 'coco' | 'ppe';
+  /**
+   * coco: person / cell phone / car / motorcycle / bus / truck（bicycle 可选）；
+   * ppe: person / hat / nohat / vest / novest；
+   * heuristic: 扩展规则的启发式证据，positive 标签如 goggles/glove/mask，
+   *   negative 标签如 nogoggles/noglove/nomask，场景标签如 fire/smoke。
+   */
+  model: 'coco' | 'ppe' | 'heuristic';
   label: string;
+  /** 0..1；启发式证据为规则内部归一化分数，具体阈值见 THRESHOLDS.heuristic */
   score: number;
   box: NormalizedBox;
 }
@@ -234,6 +253,12 @@ export interface PersonAnalysis {
   posture: Posture;
   helmet: PpeState;
   vest: PpeState;
+  /** 护目镜状态：ok=已佩戴；missing=明确未佩戴；unknown=不可判定/未启用/档位不支持 */
+  goggles: PpeState;
+  /** 防护手套状态：ok=已佩戴；missing=明确未佩戴；unknown=不可判定/未启用/档位不支持 */
+  gloves: PpeState;
+  /** 口罩状态：ok=已佩戴；missing=明确未佩戴；unknown=不可判定/未启用/档位不支持 */
+  mask: PpeState;
   phone: boolean;
   restricted: boolean;
   underCar: boolean;
@@ -246,7 +271,8 @@ export interface EventRecord {
   severity: Severity;
   cameraId: string;
   cameraName: string;
-  trackId: number;
+  /** 人员轨迹 ID；场景级事件（occupancy/fire/smoke）不携带 */
+  trackId?: number;
   /** 条件首次出现时间 */
   startedAt: number;
   /** 实际发出提醒的时间 */
@@ -305,6 +331,23 @@ export interface DetectRequest {
   source?: SourceType;
 }
 
+/** 场景框类型：vehicle=COCO 车辆检测；fire/smoke=启发式场景证据。 */
+export type SceneBoxKind = 'vehicle' | 'fire' | 'smoke';
+
+/**
+ * 当前帧透传给渲染层的场景框（由 raw.detections 经启用规则/阈值/模型档位过滤得到）。
+ * 供实时叠加层与标注视频逐帧绘制车辆、火焰、烟雾框；规则关闭时不会出现。
+ */
+export interface SceneBoxDetection {
+  kind: SceneBoxKind;
+  /** 原始检测标签：vehicle 为 car/motorcycle/bus/truck；fire/smoke 为 fire/smoke */
+  label: string;
+  /** 原始检测分数（未改写、不取整） */
+  score: number;
+  /** 归一化框（0..1），原样保留 */
+  box: NormalizedBox;
+}
+
 export interface DetectResult {
   ok: boolean;
   error?: string;
@@ -314,6 +357,8 @@ export interface DetectResult {
   height: number;
   persons: PersonAnalysis[];
   events: EventRecord[];
+  /** 当前帧命中的场景框（车辆/火焰/烟雾）；无匹配或规则关闭时为 []；错误结果可缺省 */
+  sceneBoxes?: SceneBoxDetection[];
   timings: Timings;
   /** 主进程的实时画面健康检查；无异常时可缺省 */
   frameHealth?: FrameHealth;
@@ -488,6 +533,11 @@ export interface AutoRepairApi {
   clearEvents(): Promise<void>;
   saveCsv(csv: string, defaultName: string): Promise<ExportResult>;
   saveJson(json: string, defaultName: string): Promise<ExportResult>;
+  /**
+   * 导出标注视频：buffer 为渲染层录制的 WebM（ArrayBuffer 或 Uint8Array），
+   * 主进程转码为 H.264 MP4 后保存（带默认文件名）。实现见主进程/preload（T3）。
+   */
+  exportAnnotatedVideo(buffer: ArrayBuffer | Uint8Array, defaultName: string): Promise<ExportResult>;
   openJson(): Promise<JsonOpenResult>;
   openDataDir(): Promise<void>;
 
@@ -532,6 +582,23 @@ export interface AutoRepairApi {
 export interface VisionWorkerRequest {
   id: number;
   jpeg: Uint8Array;
+  /**
+   * 当前启用的扩展规则列表（仅 goggles/gloves/mask/occupancy/vehicle/fire/smoke 有意义）。
+   * worker 仅对列出的规则计算启发式证据（goggles/gloves/mask 与 fire/smoke）；
+   * 缺省或空数组表示不运行启发式扩展检测。occupancy 只由分析器计数，worker 不处理。
+   */
+  enabledExtendedRules?: ExtendedRuleKey[];
+}
+
+/**
+ * 主进程 → worker：重置时序启发式状态（切换画面源、重置会话或关闭扩展规则时发送）。
+ * 无需 jpeg；worker 以 { id, ok: true } 确认，不带 result。
+ */
+export interface VisionWorkerResetRequest {
+  id: number;
+  kind: 'reset';
+  /** 可选：仅重置这些扩展规则；缺省重置全部 */
+  enabledExtendedRules?: ExtendedRuleKey[];
 }
 
 export interface VisionWorkerResponse {

@@ -31,6 +31,7 @@ import type {
   RtspStatus,
   RuleKey,
   SampleSummary,
+  SceneBoxDetection,
   SecurityResult,
   SecurityState,
   StorageInfo,
@@ -82,6 +83,17 @@ const DEMO_ZONES: Zone[] = [
   },
 ];
 
+/**
+ * 演示模式场景框：与 demoScene 的合成车间画面对齐（车辆/火焰/烟雾仅作演示，
+ * 不代表真实检测；真实模式由主进程按 raw detections 过滤后下发）。
+ */
+const DEMO_VEHICLE_BOX = { x: 0.34, y: 0.25, w: 0.3, h: 0.32 };
+const DEMO_FIRE_BOX = { x: 0.61, y: 0.5, w: 0.11, h: 0.15 };
+const DEMO_SMOKE_BOX = { x: 0.68, y: 0.4, w: 0.15, h: 0.2 };
+/** 演示画面中"车辆经过"的时间窗（40 秒循环中的秒数） */
+const DEMO_VEHICLE_WINDOW_START = 27;
+const DEMO_VEHICLE_WINDOW_END = 37;
+
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -130,6 +142,12 @@ export function createMockApi(): MockAutoRepairApi {
   let eventSeq = 0;
   let detectSeq = 0;
 
+  /** 手动演示触发后短时间内继续下发对应场景框（配合 LiveOverlay/标注导出验证） */
+  const demoSceneBoxUntil: Record<'vehicle' | 'fire' | 'smoke', number> = {
+    vehicle: 0,
+    fire: 0,
+    smoke: 0,
+  };
   let rtspRunning = false;
   let rtspTimer: number | null = null;
   const rtspFrameCallbacks = new Set<(frame: RtspFrame) => void>();
@@ -200,6 +218,39 @@ export function createMockApi(): MockAutoRepairApi {
     }
   }
 
+  function demoDownloadBinary(
+    name: string,
+    blob: Blob,
+  ): ExportResult & { bytes: number } {
+    try {
+      if (typeof document === 'undefined') {
+        return { saved: false, error: '当前环境不支持文件下载', bytes: 0 };
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          /* 忽略 */
+        }
+      }, 2000);
+      return { saved: true, path: `演示模式 · 浏览器下载/${name}`, bytes: blob.size };
+    } catch (error) {
+      return {
+        saved: false,
+        error: error instanceof Error ? error.message : '触发浏览器下载失败',
+        bytes: 0,
+      };
+    }
+  }
+
   function pickJsonFile(): Promise<JsonOpenResult> {
     if (typeof document === 'undefined') {
       return Promise.resolve({ opened: false, error: '当前环境不支持选择文件' });
@@ -247,7 +298,7 @@ export function createMockApi(): MockAutoRepairApi {
 
   function makeEvent(
     type: RuleKey,
-    trackId: number,
+    trackId: number | undefined,
     cameraId: string,
     cameraName: string,
     startedAt: number,
@@ -255,16 +306,24 @@ export function createMockApi(): MockAutoRepairApi {
     snapshot: string | undefined,
     detail: string,
     confidence: number,
-    extra: { zoneName?: string; zoneKind?: ZoneKind; posture?: string; manual?: boolean } = {},
+    extra: {
+      zoneName?: string;
+      zoneKind?: ZoneKind;
+      posture?: string;
+      manual?: boolean;
+      meta?: Record<string, unknown>;
+    } = {},
   ): EventRecord {
     const meta = RULE_META[type];
+    // 场景级事件（occupancy/fire/smoke）不携带 trackId，与真实 analyze 输出保持一致
+    const isScene = meta.scope === 'scene';
     const event: EventRecord = {
       id: `demo-evt-${triggeredAt.toString(36)}-${(++eventSeq).toString(36)}`,
       type,
       severity: meta.severity,
       cameraId,
       cameraName,
-      trackId,
+      ...(!isScene && trackId !== undefined ? { trackId } : {}),
       startedAt,
       triggeredAt,
       title: meta.label,
@@ -272,14 +331,16 @@ export function createMockApi(): MockAutoRepairApi {
       detail,
       meta: {
         confidence,
-        ...(extra.zoneName ? { zoneName: extra.zoneName } : {}),
+        ...(extra.zoneName
+          ? { zoneName: extra.zoneName, zoneKind: extra.zoneKind ?? 'restricted' }
+          : {}),
         ...(extra.posture ? { posture: extra.posture } : {}),
         ...(extra.manual ? { manual: true } : {}),
+        ...(extra.meta ?? {}),
       },
       reviewStatus: 'open',
       snapshotDataUrl: snapshot,
     };
-    if (extra.zoneName) event.meta = { ...event.meta, zoneName: extra.zoneName, zoneKind: extra.zoneKind ?? 'restricted' };
     return event;
   }
 
@@ -295,6 +356,8 @@ export function createMockApi(): MockAutoRepairApi {
     if (!cam) return null;
     const now = Date.now();
     const rule = cam.rules[type];
+    const meta = RULE_META[type];
+    const isScene = meta.scope === 'scene';
     const snapshot = renderDemoFrameDataUrl(cam.zones, now, 960, 540) ?? undefined;
     const trackByType: Record<RuleKey, number> = {
       helmet: 12,
@@ -306,6 +369,13 @@ export function createMockApi(): MockAutoRepairApi {
       sleeping: 71,
       climbing: 18,
       smoking: 44,
+      goggles: 12,
+      gloves: 27,
+      mask: 35,
+      occupancy: 0,
+      vehicle: 27,
+      fire: 0,
+      smoke: 0,
     };
     const postureByType: Record<RuleKey, string> = {
       helmet: 'walking',
@@ -317,26 +387,74 @@ export function createMockApi(): MockAutoRepairApi {
       sleeping: 'sitting',
       climbing: 'standing',
       smoking: 'standing',
+      goggles: 'walking',
+      gloves: 'standing',
+      mask: 'crouching',
+      occupancy: 'standing',
+      vehicle: 'standing',
+      fire: 'standing',
+      smoke: 'standing',
     };
     const restricted = cam.zones.find((z) => z.enabled !== false && z.kind === 'restricted');
-    const extra: { zoneName?: string; zoneKind?: ZoneKind; posture?: string; manual?: boolean } = {
-      posture: postureByType[type],
-      manual: true,
-    };
-    if (type === 'zone') {
-      extra.zoneName = restricted?.name ?? '演示禁区';
-      extra.zoneKind = 'restricted';
+    const trackId = trackByType[type];
+    const extra: {
+      zoneName?: string;
+      zoneKind?: ZoneKind;
+      posture?: string;
+      manual?: boolean;
+      meta?: Record<string, unknown>;
+    } = { posture: postureByType[type], manual: true };
+    const extraMeta: Record<string, unknown> = {};
+    let detail: string;
+
+    if (type === 'occupancy') {
+      const limit = Math.max(1, Math.round(rule?.params?.limit ?? 4));
+      const count = Math.min(99, limit + 1);
+      extraMeta.count = count;
+      extraMeta.limit = limit;
+      extraMeta.trackIds = [12, 27, 35, 58, 63].slice(0, count);
+      detail = `演示告警 · 手动触发（不经过模型推理） · 当前画面活跃人员 ${count} 人，超过上限 ${limit} 人`;
+    } else if (type === 'fire' || type === 'smoke') {
+      const box = type === 'fire' ? DEMO_FIRE_BOX : DEMO_SMOKE_BOX;
+      const score = type === 'fire' ? 0.72 : 0.64;
+      extraMeta.box = { ...box };
+      extraMeta.threshold = 0.55;
+      extraMeta.confidence = score;
+      detail = `演示告警 · 手动触发（不经过模型推理） · 启发式${meta.shortLabel}候选分数 ${score.toFixed(2)}（阈值 0.55）`;
+      demoSceneBoxUntil[type] = now + 10_000;
+    } else if (type === 'vehicle') {
+      extraMeta.vehicleType = 'car';
+      extraMeta.gap = 0.045;
+      extraMeta.speed = 0.12;
+      extraMeta.proximity = rule?.params?.proximity ?? 0.06;
+      extraMeta.vehicleTrackId = 3;
+      extraMeta.vehicleBox = { ...DEMO_VEHICLE_BOX };
+      detail = `演示告警 · 手动触发（不经过模型推理） · 人员 #${trackId} · 行驶车辆（car）接近，近似框间距 0.045（阈值 ${(rule?.params?.proximity ?? 0.06).toFixed(2)}），车辆估速 0.12 归一化位移/秒`;
+      demoSceneBoxUntil.vehicle = now + 10_000;
+    } else if (type === 'goggles' || type === 'gloves' || type === 'mask') {
+      extraMeta.confidence = 0.88;
+      extraMeta.heuristicScore = 0.88;
+      extraMeta.heuristicThreshold = 0.55;
+      extraMeta.heuristicSource = 'negative';
+      detail = `人员 #${trackId} · 姿态：${POSTURE_LABELS[postureByType[type]] ?? '识别中'} · ${meta.shortLabel}：演示模拟未佩戴（启发式证据，需现场核实）`;
+    } else {
+      if (type === 'zone') {
+        extra.zoneName = restricted?.name ?? '演示禁区';
+        extra.zoneKind = 'restricted';
+      }
+      detail = `演示告警 · 手动触发（不经过模型推理） · 人员 #${trackId} · 姿态：${POSTURE_LABELS[postureByType[type]] ?? '识别中'}${extra.zoneName ? ` · 区域：${extra.zoneName}` : ''}`;
     }
-    const meta = RULE_META[type];
+
+    extra.meta = extraMeta;
     const event = makeEvent(
       type,
-      trackByType[type],
+      isScene ? undefined : trackId,
       cam.id,
       cam.name,
       now - Math.max(600, Math.round((rule?.confirmSec ?? 1) * 1000)),
       now,
       snapshot,
-      `演示告警 · 手动触发（不经过模型推理） · 人员 #${trackByType[type]} · 姿态：${POSTURE_LABELS[postureByType[type]] ?? '识别中'}${extra.zoneName ? ` · 区域：${extra.zoneName}` : ''}`,
+      detail,
       0.97,
       extra,
     );
@@ -412,6 +530,9 @@ export function createMockApi(): MockAutoRepairApi {
         posture: actor.posture,
         helmet: actor.helmet,
         vest: actor.vest,
+        goggles: actor.goggles,
+        gloves: actor.gloves,
+        mask: actor.mask,
         phone: actor.phone,
         restricted: actor.restricted,
         underCar: actor.underCar,
@@ -425,7 +546,11 @@ export function createMockApi(): MockAutoRepairApi {
         actor: (typeof actors)[number],
         type: RuleKey,
         active: boolean,
-        extra: { zoneName?: string; zoneKind?: ZoneKind } = {},
+        extra: {
+          zoneName?: string;
+          zoneKind?: ZoneKind;
+          meta?: Record<string, unknown>;
+        } = {},
       ) => {
         const rule = rules?.[type];
         const key = `${type}:${actor.trackId}`;
@@ -470,22 +595,124 @@ export function createMockApi(): MockAutoRepairApi {
               zoneName,
               zoneKind,
               posture: actor.posture,
+              ...(extra.meta ? { meta: extra.meta } : {}),
             },
           ),
         );
       };
 
+      /** 场景级规则（occupancy）：全局计时/冷却，事件不带 trackId */
+      const considerScene = (
+        type: RuleKey,
+        bad: boolean,
+        detail: string,
+        meta: Record<string, unknown>,
+      ) => {
+        const rule = rules?.[type];
+        const key = `${type}:scene`;
+        if (!bad || !rule?.enabled) {
+          conditions.delete(key);
+          return;
+        }
+        touched.add(key);
+        if (!conditions.has(key)) conditions.set(key, now);
+        const since = conditions.get(key) as number;
+        const firedAt = lastFired.get(key);
+        const confirmed = now - since >= rule.confirmSec * 1000;
+        const cooled = firedAt == null || now - firedAt >= rule.cooldownSec * 1000;
+        if (!confirmed || !cooled) return;
+        lastFired.set(key, now);
+        if (!cam) return;
+        emitted.push(
+          makeEvent(type, undefined, cam.id, cam.name, since, now, inferSnapshot, detail, 0.96, {
+            meta,
+          }),
+        );
+      };
+
+      const ppeMeta = (): Record<string, unknown> => ({
+        confidence: 0.6,
+        heuristicScore: 0.6,
+        heuristicThreshold: 0.55,
+        heuristicSource: 'negative',
+      });
+      const cycleSec = (((now % 40000) + 40000) % 40000) / 1000;
+      const vehicleWindow =
+        cycleSec >= DEMO_VEHICLE_WINDOW_START && cycleSec < DEMO_VEHICLE_WINDOW_END;
+      const vehicleMeta = {
+        vehicleType: 'car',
+        gap: 0.045,
+        speed: 0.12,
+        proximity: rules?.vehicle?.params?.proximity ?? 0.06,
+        vehicleTrackId: 3,
+      };
+
       for (const actor of actors) {
         consider(actor, 'helmet', actor.helmet === 'missing');
         consider(actor, 'vest', actor.vest === 'missing');
+        consider(actor, 'goggles', actor.goggles === 'missing', { meta: ppeMeta() });
+        consider(actor, 'gloves', actor.gloves === 'missing', { meta: ppeMeta() });
+        consider(actor, 'mask', actor.mask === 'missing', { meta: ppeMeta() });
         consider(actor, 'fall', actor.posture === 'lying' && !actor.underCar);
         consider(actor, 'phone', actor.phone);
         consider(actor, 'zone', actor.restricted, { zoneKind: 'restricted' });
+        // 演示：车辆经过时间窗内对车辆附近的两名人员触发"车辆接近"
+        consider(
+          actor,
+          'vehicle',
+          vehicleWindow && (actor.trackId === 27 || actor.trackId === 35),
+          { meta: vehicleMeta },
+        );
       }
+
+      const occupancyCount = actors.length;
+      const occupancyLimit = Math.max(
+        1,
+        Math.round(rules?.occupancy?.params?.limit ?? 4),
+      );
+      const occupancyBad = occupancyCount > occupancyLimit;
+      considerScene(
+        'occupancy',
+        occupancyBad,
+        `当前画面活跃人员 ${occupancyCount} 人，超过上限 ${occupancyLimit} 人（演示模拟数据）`,
+        {
+          count: occupancyCount,
+          limit: occupancyLimit,
+          trackIds: actors.map((actor) => actor.trackId),
+        },
+      );
+
       for (const key of [...conditions.keys()]) {
         if (!touched.has(key)) conditions.delete(key);
       }
       for (const event of emitted) addEvent(event);
+
+      // 场景框：按规则启用状态提供演示车辆/火焰/烟雾框；真实模式由主进程过滤下发
+      const sceneBoxes: SceneBoxDetection[] = [];
+      if (rules?.vehicle?.enabled && (vehicleWindow || now < demoSceneBoxUntil.vehicle)) {
+        sceneBoxes.push({
+          kind: 'vehicle',
+          label: 'car',
+          score: 0.86,
+          box: { ...DEMO_VEHICLE_BOX },
+        });
+      }
+      if (rules?.fire?.enabled && now < demoSceneBoxUntil.fire) {
+        sceneBoxes.push({
+          kind: 'fire',
+          label: 'fire',
+          score: 0.72,
+          box: { ...DEMO_FIRE_BOX },
+        });
+      }
+      if (rules?.smoke?.enabled && now < demoSceneBoxUntil.smoke) {
+        sceneBoxes.push({
+          kind: 'smoke',
+          label: 'smoke',
+          score: 0.64,
+          box: { ...DEMO_SMOKE_BOX },
+        });
+      }
 
       const pending = pendingEvents.splice(0, pendingEvents.length);
       const returnedEvents = [...pending, ...emitted];
@@ -500,6 +727,7 @@ export function createMockApi(): MockAutoRepairApi {
         height: DEMO_H,
         persons,
         events: returnedEvents,
+        sceneBoxes,
         timings: { inferenceMs, totalMs },
       };
     },
@@ -572,6 +800,41 @@ export function createMockApi(): MockAutoRepairApi {
 
     async saveJson(json: string, defaultName: string): Promise<ExportResult> {
       return demoDownload(defaultName, 'application/json;charset=utf-8', json);
+    },
+
+    /**
+     * 演示模式：没有主进程 FFmpeg，无法把 WebM 转成 MP4；
+     * 直接把 MediaRecorder 产出的 WebM 交给浏览器下载，并在路径中明确标注。
+     */
+    async exportAnnotatedVideo(
+      buffer: ArrayBuffer | Uint8Array,
+      defaultName: string,
+    ): Promise<ExportResult> {
+      try {
+        const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+        if (!bytes || bytes.byteLength === 0) {
+          return { saved: false, error: '录制数据为空' };
+        }
+        if (bytes.byteLength > 512 * 1024 * 1024) {
+          return { saved: false, error: '录制数据超过 512MiB 上限' };
+        }
+        const stem = (typeof defaultName === 'string' && defaultName.trim()
+          ? defaultName.trim()
+          : 'annotated-video'
+        )
+          .replace(/[\\/:*?"<>|]/g, '_')
+          .replace(/\.(mp4|webm)$/i, '')
+          .slice(0, 80);
+        const name = `${stem || 'annotated-video'}.webm`;
+        const blob = new Blob([bytes as unknown as BlobPart], { type: 'video/webm' });
+        addAudit('annotated_video_exported', `标注视频：${name}`);
+        return demoDownloadBinary(name, blob);
+      } catch (error) {
+        return {
+          saved: false,
+          error: error instanceof Error ? error.message : '演示模式导出标注视频失败',
+        };
+      }
     },
 
     async openJson(): Promise<JsonOpenResult> {
@@ -763,6 +1026,9 @@ export function createMockApi(): MockAutoRepairApi {
       // 避免上一路画面的模拟持续时长被带到下一路。事件库与手动演示队列保持不动。
       conditions.clear();
       lastFired.clear();
+      demoSceneBoxUntil.vehicle = 0;
+      demoSceneBoxUntil.fire = 0;
+      demoSceneBoxUntil.smoke = 0;
     },
 
     async startRtsp(url: string): Promise<RtspStartResult> {

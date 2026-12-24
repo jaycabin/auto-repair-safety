@@ -8,6 +8,7 @@
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -15,13 +16,22 @@ import { build } from 'esbuild';
 import { encode as encodeJpeg } from 'jpeg-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  ExtendedRuleKey,
   ModelProfile,
   NormalizedBox,
   VisionFrameResult,
   VisionWorkerRequest,
+  VisionWorkerResetRequest,
   VisionWorkerResponse,
 } from '../src/shared/types';
-import { VisionEngine, resolveModelDir } from '../src/vision/engine';
+import {
+  DEFAULT_INTER_OP_THREADS,
+  DEFAULT_INTRA_OP_THREADS,
+  MAX_INTRA_OP_THREADS,
+  VisionEngine,
+  resolveIntraOpThreads,
+  resolveModelDir,
+} from '../src/vision/engine';
 
 /** 测试侧请求：shared 契约 + 内部档位扩展字段（与 workerProtocol.ts 一致）。 */
 interface ProfileRequest extends VisionWorkerRequest {
@@ -33,8 +43,9 @@ const SAMPLE_PATH = join(repoRoot, 'tests', 'fixtures', 'sample-ppe.jpg');
 const MODEL_DIR = join(repoRoot, 'models');
 const TEST_TIMEOUT = 120_000;
 
-const COCO_LABELS = ['person', 'cell phone'];
+const COCO_LABELS = ['person', 'cell phone', 'car', 'motorcycle', 'bus', 'truck'];
 const PPE_LABELS = ['hat', 'nohat', 'novest', 'person', 'vest'];
+const HEURISTIC_LABELS = ['goggles', 'nogoggles', 'glove', 'noglove', 'mask', 'nomask', 'fire', 'smoke'];
 
 function expectNormalizedBox(box: NormalizedBox): void {
   for (const value of [box.x, box.y, box.w, box.h]) {
@@ -54,10 +65,20 @@ function expectValidFrameResult(result: VisionFrameResult): void {
   expect(result.height).toBeGreaterThan(0);
 
   for (const detection of result.detections) {
-    expect(detection.model === 'coco' || detection.model === 'ppe').toBe(true);
-    const allowed = detection.model === 'coco' ? COCO_LABELS : PPE_LABELS;
+    expect(['coco', 'ppe', 'heuristic']).toContain(detection.model);
+    const allowed =
+      detection.model === 'coco'
+        ? COCO_LABELS
+        : detection.model === 'ppe'
+          ? PPE_LABELS
+          : HEURISTIC_LABELS;
     expect(allowed).toContain(detection.label);
-    expect(detection.score).toBeGreaterThanOrEqual(0.15);
+    // 模型检测置信度 >= 0.15；启发式证据是规则内部归一化分数（0..1），低分证据可能低于 0.15。
+    if (detection.model === 'heuristic') {
+      expect(detection.score).toBeGreaterThanOrEqual(0);
+    } else {
+      expect(detection.score).toBeGreaterThanOrEqual(0.15);
+    }
     expect(detection.score).toBeLessThanOrEqual(1);
     expectNormalizedBox(detection.box);
   }
@@ -145,9 +166,17 @@ describe('ONNX 三模型真实推理（CPU，sample-ppe.jpg）', () => {
     expect(result.height).toBe(641);
     expectDemoBaseline(result);
 
-    // 样例图中没有手机；coco 的 suitcase(28) 检测（画面右下工具箱）必须被过滤。
+    // 样例图中没有手机；coco 的非保留类（suitcase 工具箱、bicycle 等）必须被过滤。
     expect(result.detections.some((detection) => detection.label === 'suitcase')).toBe(false);
-    expect(result.detections.some((detection) => detection.label === 'car')).toBe(false);
+    expect(result.detections.some((detection) => detection.label === 'bicycle')).toBe(false);
+    // 车辆类现在属于保留类：若样例中有检出，标签必须合法；没有也不能凭空出现。
+    for (const label of ['car', 'motorcycle', 'bus', 'truck']) {
+      expect(
+        result.detections.filter((detection) => detection.label === label).every((detection) => detection.model === 'coco'),
+      ).toBe(true);
+    }
+    // 未传 enabledExtendedRules：不产生启发式证据（v1.1 行为不受影响）。
+    expect(result.detections.some((detection) => detection.model === 'heuristic')).toBe(false);
 
     const coco = result.detections.filter((detection) => detection.model === 'coco');
     const ppe = result.detections.filter((detection) => detection.model === 'ppe');
@@ -172,6 +201,131 @@ describe('ONNX 三模型真实推理（CPU，sample-ppe.jpg）', () => {
     );
     const result = await engine.analyzeJpeg(new Uint8Array(readFileSync(SAMPLE_PATH)));
     expectDemoBaseline(result);
+  }, TEST_TIMEOUT);
+
+  it('enabledExtendedRules：默认不产生启发式证据；启用后启发式标签/分数合法', async () => {
+    const jpeg = new Uint8Array(readFileSync(SAMPLE_PATH));
+    const plain = await engine.analyzeJpeg(jpeg);
+    expect(plain.detections.some((detection) => detection.model === 'heuristic')).toBe(false);
+
+    // 主进程会原样传入 occupancy/vehicle（T1 契约：worker 忽略这两个键，不产生启发式证据）。
+    const analyzerOnly = await engine.analyzeJpeg(jpeg, 'standard', {
+      enabledExtendedRules: ['occupancy', 'vehicle'],
+    });
+    expectValidFrameResult(analyzerOnly);
+    expect(analyzerOnly.detections.some((detection) => detection.model === 'heuristic')).toBe(false);
+
+    const extended = await engine.analyzeJpeg(jpeg, 'standard', {
+      enabledExtendedRules: ['fire', 'smoke', 'goggles', 'gloves', 'mask'],
+    });
+    expectValidFrameResult(extended);
+    // 基础检测不因启发式而缺失。
+    expect(extended.detections.some((d) => d.model === 'coco' && d.label === 'person')).toBe(true);
+    expect(extended.detections.some((d) => d.model === 'ppe' && d.label === 'hat')).toBe(true);
+    for (const detection of extended.detections.filter((d) => d.model === 'heuristic')) {
+      expect(HEURISTIC_LABELS).toContain(detection.label);
+      expect(Number.isFinite(detection.score)).toBe(true);
+      expect(detection.score).toBeGreaterThanOrEqual(0);
+      expect(detection.score).toBeLessThanOrEqual(1);
+    }
+  }, TEST_TIMEOUT);
+
+  it('lite 档无姿态：即使请求 goggles/gloves/mask 也不产生人员 PPE 启发式证据', async () => {
+    const lite = await VisionEngine.create({ modelDir: MODEL_DIR, modelProfile: 'lite' });
+    try {
+      const jpeg = new Uint8Array(readFileSync(SAMPLE_PATH));
+      const result = await lite.analyzeJpeg(jpeg, 'lite', {
+        enabledExtendedRules: ['goggles', 'gloves', 'mask', 'fire', 'smoke'],
+      });
+      expect(result.poses).toEqual([]);
+      expectValidFrameResult(result);
+      const ppeHeuristicLabels = new Set([
+        'goggles',
+        'nogoggles',
+        'glove',
+        'noglove',
+        'mask',
+        'nomask',
+      ]);
+      expect(
+        result.detections.some(
+          (detection) => detection.model === 'heuristic' && ppeHeuristicLabels.has(detection.label),
+        ),
+      ).toBe(false);
+    } finally {
+      await lite.dispose();
+    }
+  }, TEST_TIMEOUT);
+});
+
+/* ------------------------------------------------------------------ */
+/* ONNX Runtime 线程限制（F1-a）                                       */
+/* ------------------------------------------------------------------ */
+
+describe('ONNX Runtime 线程限制（F1-a）', () => {
+  it('resolveIntraOpThreads：上限 4、为系统至少留 1 个逻辑核、下限 1', () => {
+    expect(MAX_INTRA_OP_THREADS).toBe(4);
+    expect(DEFAULT_INTER_OP_THREADS).toBe(1);
+    expect(resolveIntraOpThreads(20)).toBe(4);
+    expect(resolveIntraOpThreads(8)).toBe(4);
+    expect(resolveIntraOpThreads(5)).toBe(4);
+    expect(resolveIntraOpThreads(4)).toBe(3);
+    expect(resolveIntraOpThreads(3)).toBe(2);
+    expect(resolveIntraOpThreads(2)).toBe(1);
+    expect(resolveIntraOpThreads(1)).toBe(1);
+    // 非法输入回退到当前机器默认值。
+    expect(resolveIntraOpThreads(0)).toBe(DEFAULT_INTRA_OP_THREADS);
+    expect(resolveIntraOpThreads(Number.NaN)).toBe(DEFAULT_INTRA_OP_THREADS);
+    expect(resolveIntraOpThreads(-8)).toBe(DEFAULT_INTRA_OP_THREADS);
+
+    const cores = availableParallelism();
+    expect(DEFAULT_INTRA_OP_THREADS).toBe(Math.max(1, Math.min(MAX_INTRA_OP_THREADS, cores - 1)));
+    expect(DEFAULT_INTRA_OP_THREADS).toBeGreaterThanOrEqual(1);
+    expect(DEFAULT_INTRA_OP_THREADS).toBeLessThanOrEqual(MAX_INTRA_OP_THREADS);
+    // 多核机器至少留 1 个逻辑核给主进程/渲染/ffmpeg。
+    if (cores > 1) expect(DEFAULT_INTRA_OP_THREADS).toBeLessThan(cores);
+  });
+
+  it('VisionEngine 默认会话线程数 = 默认策略（本机 20 核 → 4/1），限制后检测结果仍符合基线', async () => {
+    const engine = await VisionEngine.create({ modelDir: MODEL_DIR });
+    try {
+      expect(engine.intraOpNumThreads).toBe(DEFAULT_INTRA_OP_THREADS);
+      expect(engine.interOpNumThreads).toBe(DEFAULT_INTER_OP_THREADS);
+      if (availableParallelism() >= 5) expect(engine.intraOpNumThreads).toBe(4);
+      const jpeg = new Uint8Array(readFileSync(SAMPLE_PATH));
+      const result = await engine.analyzeJpeg(jpeg);
+      expectDemoBaseline(result);
+    } finally {
+      await engine.dispose();
+    }
+  }, TEST_TIMEOUT);
+
+  it('线程数可显式覆盖（测试/调优用），覆盖后仍可正常推理；非法值回退默认', async () => {
+    const custom = await VisionEngine.create({
+      modelDir: MODEL_DIR,
+      intraOpNumThreads: 2,
+      interOpNumThreads: 3,
+    });
+    try {
+      expect(custom.intraOpNumThreads).toBe(2);
+      expect(custom.interOpNumThreads).toBe(3);
+      const result = await custom.analyzeJpeg(new Uint8Array(readFileSync(SAMPLE_PATH)));
+      expectDemoBaseline(result);
+    } finally {
+      await custom.dispose();
+    }
+
+    const invalid = await VisionEngine.create({
+      modelDir: MODEL_DIR,
+      intraOpNumThreads: 0,
+      interOpNumThreads: Number.NaN,
+    });
+    try {
+      expect(invalid.intraOpNumThreads).toBe(DEFAULT_INTRA_OP_THREADS);
+      expect(invalid.interOpNumThreads).toBe(DEFAULT_INTER_OP_THREADS);
+    } finally {
+      await invalid.dispose();
+    }
   }, TEST_TIMEOUT);
 });
 
@@ -256,9 +410,11 @@ describe('模型档位（modelProfile）', () => {
 /* worker_threads 端到端                                               */
 /* ------------------------------------------------------------------ */
 
+type ResetRequest = VisionWorkerResetRequest;
+
 interface WorkerClient {
   worker: Worker;
-  post(request: ProfileRequest, timeoutMs?: number): Promise<VisionWorkerResponse>;
+  post(request: ProfileRequest | ResetRequest, timeoutMs?: number): Promise<VisionWorkerResponse>;
 }
 
 function waitForResponse(
@@ -454,6 +610,21 @@ describe('vision worker（worker_threads 端到端）', () => {
     expect(second.error).toBeTruthy();
   }, TEST_TIMEOUT);
 
+  it('模型目录缺失时 reset 仍返回 {id, ok:true} 且无 result（不因模型加载失败卡住）', async () => {
+    const broken = spawnWorker(join(tempRoot, 'missing-models'));
+    const client = clientFor(broken);
+    const reset = await client.post({ id: 23, kind: 'reset' });
+    expect(reset.id).toBe(23);
+    expect(reset.ok).toBe(true);
+    expect(reset.error).toBeUndefined();
+    expect(reset.result).toBeUndefined();
+
+    const resetSome = await client.post({ id: 24, kind: 'reset', enabledExtendedRules: ['fire'] });
+    expect(resetSome.id).toBe(24);
+    expect(resetSome.ok).toBe(true);
+    expect(resetSome.result).toBeUndefined();
+  }, TEST_TIMEOUT);
+
   it('未传 workerData.modelDir 时回退到 <repo>/models', async () => {
     // 测试在仓库根目录运行：打包产物位于 node_modules/.cache 下，__dirname/../.. 找不到 models，
     // 会回退到 process.cwd()/models（即 <repo>/models）。
@@ -505,6 +676,89 @@ describe('vision worker（worker_threads 端到端）', () => {
     expect(bad.error).toMatch(/modelProfile/);
     const afterBad = await client.post({ id: 44, jpeg: sampleBytes });
     expect(afterBad.ok).toBe(true);
+  }, TEST_TIMEOUT);
+
+  it('enabledExtendedRules 门控与 reset：启发式只在请求时返回；reset 回 {id, ok:true} 无 result；非法列表回错', async () => {
+    const extWorker = spawnWorker(MODEL_DIR);
+    const client = clientFor(extWorker);
+
+    // 1) 不传 enabledExtendedRules：与 v1.1 一致，无 heuristic 证据。
+    const plain = await client.post({ id: 50, jpeg: sampleBytes });
+    expect(plain.ok).toBe(true);
+    if (!plain.result) throw new Error('id=50 响应缺少 result');
+    expect(plain.result.detections.some((d) => d.model === 'heuristic')).toBe(false);
+    expectDemoBaseline(plain.result);
+
+    // 2) 请求全部启发式规则：只允许合法启发式标签。
+    const extended = await client.post({
+      id: 51,
+      jpeg: sampleBytes,
+      enabledExtendedRules: ['goggles', 'gloves', 'mask', 'fire', 'smoke'],
+    });
+    expect(extended.ok).toBe(true);
+    if (!extended.result) throw new Error('id=51 响应缺少 result');
+    expectValidFrameResult(extended.result);
+    console.log(
+      `[vision-heuristic] sample: ${extended.result.detections
+        .filter((d) => d.model === 'heuristic')
+        .map((d) => `${d.label}=${d.score.toFixed(2)}`)
+        .join(', ') || '(none)'}`,
+    );
+    for (const detection of extended.result.detections.filter((d) => d.model === 'heuristic')) {
+      expect(HEURISTIC_LABELS).toContain(detection.label);
+    }
+
+    // 3) reset 缺省（重置全部）：回 ok=true、无 result，worker 继续处理后续帧。
+    const resetAll = await client.post({ id: 52, kind: 'reset' });
+    expect(resetAll.id).toBe(52);
+    expect(resetAll.ok).toBe(true);
+    expect(resetAll.error).toBeUndefined();
+    expect(resetAll.result).toBeUndefined();
+
+    // 4) reset 指定规则（只重置 fire）同样 ok。
+    const resetFire = await client.post({ id: 53, kind: 'reset', enabledExtendedRules: ['fire'] });
+    expect(resetFire.id).toBe(53);
+    expect(resetFire.ok).toBe(true);
+    expect(resetFire.result).toBeUndefined();
+
+    // 5) 只启用 fire：不产生人员 PPE 启发式证据；reset 后仍可正常推理。
+    const fireOnly = await client.post({ id: 54, jpeg: sampleBytes, enabledExtendedRules: ['fire'] });
+    expect(fireOnly.ok).toBe(true);
+    if (!fireOnly.result) throw new Error('id=54 响应缺少 result');
+    expectValidFrameResult(fireOnly.result);
+    const ppeLabels = new Set(['goggles', 'nogoggles', 'glove', 'noglove', 'mask', 'nomask']);
+    for (const detection of fireOnly.result.detections.filter((d) => d.model === 'heuristic')) {
+      expect(ppeLabels.has(detection.label)).toBe(false);
+      expect(detection.label).toBe('fire');
+    }
+
+    // 6) 非法 enabledExtendedRules：请求级错误，worker 不崩溃，后续请求继续。
+    for (const badRules of [
+      'fire' as unknown as ExtendedRuleKey[],
+      ['bogus'] as unknown as ExtendedRuleKey[],
+      ['fire', 42] as unknown as ExtendedRuleKey[],
+    ]) {
+      const bad = await client.post({ id: 55, jpeg: sampleBytes, enabledExtendedRules: badRules });
+      expect(bad.id).toBe(55);
+      expect(bad.ok).toBe(false);
+      expect(bad.error).toMatch(/enabledExtendedRules/);
+      expect(bad.result).toBeUndefined();
+    }
+    const afterBad = await client.post({ id: 56, jpeg: sampleBytes });
+    expect(afterBad.ok).toBe(true);
+    if (!afterBad.result) throw new Error('id=56 响应缺少 result');
+    expectDemoBaseline(afterBad.result);
+
+    // 7) 主进程实际会发送 occupancy/vehicle（已启用的扩展规则子集）：worker 接受但不产生启发式证据。
+    const analyzerOnly = await client.post({
+      id: 57,
+      jpeg: sampleBytes,
+      enabledExtendedRules: ['occupancy', 'vehicle'],
+    });
+    expect(analyzerOnly.ok).toBe(true);
+    if (!analyzerOnly.result) throw new Error('id=57 响应缺少 result');
+    expect(analyzerOnly.result.detections.some((d) => d.model === 'heuristic')).toBe(false);
+    expectDemoBaseline(analyzerOnly.result);
   }, TEST_TIMEOUT);
 
   it('VisionClient.detect(jpeg, modelProfile)：默认 standard，档位随请求转发', async () => {

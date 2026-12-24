@@ -25,6 +25,7 @@ export interface VisionCheckReport {
   counts: {
     coco: Record<string, number>;
     ppe: Record<string, number>;
+    heuristic: Record<string, number>;
     poses: number;
   };
   /** 可直接 console.log 的中文摘要（已含样例/检出/耗时）。 */
@@ -57,13 +58,15 @@ export async function runVisionCheck(options: VisionCheckOptions = {}): Promise<
     const result = await engine.analyzeJpeg(jpeg);
 
     const counts: VisionCheckReport['counts'] = {
-      coco: { person: 0, 'cell phone': 0 },
+      coco: { person: 0, 'cell phone': 0, car: 0, motorcycle: 0, bus: 0, truck: 0 },
       ppe: Object.fromEntries(PPE_CLASS_NAMES.map((name) => [name, 0])) as Record<string, number>,
+      heuristic: {},
       poses: result.poses.length,
     };
     for (const detection of result.detections) {
-      const bucket = detection.model === 'coco' ? counts.coco : counts.ppe;
-      bucket[detection.label] = (bucket[detection.label] ?? 0) + 1;
+      if (detection.model === 'coco') counts.coco[detection.label] = (counts.coco[detection.label] ?? 0) + 1;
+      else if (detection.model === 'ppe') counts.ppe[detection.label] = (counts.ppe[detection.label] ?? 0) + 1;
+      else counts.heuristic[detection.label] = (counts.heuristic[detection.label] ?? 0) + 1;
     }
 
     const coco = result.detections.filter((detection) => detection.model === 'coco');
@@ -82,7 +85,7 @@ export async function runVisionCheck(options: VisionCheckOptions = {}): Promise<
     );
 
     lines.push('');
-    lines.push('[coco] 只保留 person / cell phone：');
+    lines.push('[coco] 保留 person / cell phone / car / motorcycle / bus / truck：');
     if (coco.length === 0) lines.push('  (无)');
     for (const detection of coco) {
       lines.push(

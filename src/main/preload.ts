@@ -41,6 +41,11 @@ const api: AutoRepairApi = {
     ipcRenderer.invoke('csv:save', csv, defaultName),
   saveJson: (json: string, defaultName: string): Promise<ExportResult> =>
     ipcRenderer.invoke('json:save', json, defaultName),
+  exportAnnotatedVideo: (
+    buffer: ArrayBuffer | Uint8Array,
+    defaultName: string,
+  ): Promise<ExportResult> =>
+    ipcRenderer.invoke('video:export-annotated', buffer, defaultName),
   openJson: (): Promise<JsonOpenResult> => ipcRenderer.invoke('json:open'),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),
   getStorageInfo: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),

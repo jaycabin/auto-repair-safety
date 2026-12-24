@@ -1,11 +1,16 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
+  Car,
   Cigarette,
   CircleAlert,
   CircleCheck,
   CircleX,
+  CloudFog,
+  Flame,
   Footprints,
+  Glasses,
+  Hand,
   HardHat,
   Info,
   LoaderCircle,
@@ -16,6 +21,8 @@ import {
   Shirt,
   Smartphone,
   TriangleAlert,
+  Users,
+  VenetianMask,
   Wrench,
 } from 'lucide-react';
 import type { EventRecord, ReviewStatus, RuleKey, Severity, ZoneKind } from '../../shared/types';
@@ -40,6 +47,13 @@ export const RULE_ICON: Record<RuleKey, LucideIcon> = {
   sleeping: Moon,
   climbing: Mountain,
   smoking: Cigarette,
+  goggles: Glasses,
+  gloves: Hand,
+  mask: VenetianMask,
+  occupancy: Users,
+  vehicle: Car,
+  fire: Flame,
+  smoke: CloudFog,
 };
 
 const SEVERITY_TONE: Record<Severity, string> = {

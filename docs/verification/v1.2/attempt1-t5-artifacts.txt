@@ -1,0 +1,33 @@
+﻿T5 构建 / 打包产物核对（2026-12-23；Node 22.24.0 / npm 10.9.9 / Electron 45.8.2）
+
+命令：npm run dist:win（内部 npm run build + electron-builder --win nsis portable --publish never）→ exit 0
+命令：node scripts/ci-finalize-artifacts.mjs → exit 0（Artifact verification PASSED）
+
+产物：
+- AutoRepairGuard-Setup-1.2.0.exe
+  size=250,977,765 bytes (239.4 MB)
+  sha256=FADABDD06049D8B1D8AB099EED07601A4228E6432A19C3125139BDDB746FB2F2
+  VersionInfo: FileVersion=1.2.0 ProductVersion=1.2.0 ProductName=安修卫士
+- AutoRepairGuard-1.2.0-portable.exe
+  size=222,316,543 bytes (212.0 MB)
+  sha256=F7ABD9F25608D3383DF2B56037CBF080B0301BA5D3011AB9FC0053A94E5F1E51
+  VersionInfo: FileVersion=1.2.0 ProductVersion=1.2.0 ProductName=安修卫士
+- release/win-unpacked/安修卫士.exe
+  size=250,959,360 bytes
+  sha256=47DC083F40F6180B4880C9CA6EF71FC87B1CFDB39B0061B7AB6470121CD0503A
+  VersionInfo: FileVersion=1.2.0 ProductVersion=1.2.0.0 ProductName=安修卫士
+- release/SHA256SUMS.txt 由 ci-finalize-artifacts 生成，2 条（Setup/Portable），与上表一致。
+
+打包后 smoke：node scripts/smoke-electron.mjs --packaged（SMOKE_ELECTRON_ARGS 隔离 Chromium profile）→ exit 0，PASS；真实 ONNX 检测 persons=3，0 page error（见 smoke-packaged-report.txt）。
+dev smoke：node scripts/smoke-electron.mjs（SMOKE_ELECTRON_ARGS=--user-data-dir=... 隔离）→ exit 0，PASS（见 smoke-dev-report.txt）。
+
+构建输出（最终）：
+- dist-electron/main.cjs 297,483 bytes（290.5 KB）
+- dist-electron/preload.cjs 3,699 bytes（3.6 KB）
+- dist-electron/vision-worker.cjs 116,451 bytes（113.7 KB）
+- dist/index.html 0.76 KB，assets/index-*.js 514.57 KB，assets/index-*.css 130.09 KB
+- 构建告警：index chunk > 500 KB（vite 警告，非错误）
+
+ci-finalize-artifacts 说明（非阻断）：
+- onnxruntime-node 仍带 linux/darwin/win32-arm64 预编译负载（electron-builder.yml 的排除规则未生效），产物比预期大；
+  这是上游配置既有问题，构建有效；不属 v1.2 回归。

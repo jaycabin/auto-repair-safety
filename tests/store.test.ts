@@ -102,6 +102,37 @@ describe('AppStore', () => {
     expect(existsSync(join(store.snapshotsDir, 'evt-new.jpg'))).toBe(false);
   });
 
+  it('场景事件省略 trackId：内存、events.json 与重新加载后都不补 0；人员事件缺失也不补 0', () => {
+    const { store } = tempStore();
+    // 场景事件即使调用方误传 trackId，也按场景规则省略。
+    const scene = store.addEvent(
+      makeEvent({ id: 'evt-fire', type: 'fire', trackId: 0, triggeredAt: 4000 }),
+      undefined,
+    );
+    expect(scene).not.toHaveProperty('trackId');
+    // 人员事件缺失 trackId：保持省略，不回落为 0。
+    const person = makeEvent({ id: 'evt-no-track', type: 'helmet', triggeredAt: 5000 });
+    delete person.trackId;
+    const savedPerson = store.addEvent(person, undefined);
+    expect(savedPerson).not.toHaveProperty('trackId');
+    expect(store.listEvents().find((e) => e.id === 'evt-fire')).not.toHaveProperty('trackId');
+
+    const disk = JSON.parse(readFileSync(store.eventsPath, 'utf8')) as Array<Record<string, unknown>>;
+    expect(disk).toHaveLength(2);
+    for (const event of disk) {
+      expect(Object.prototype.hasOwnProperty.call(event, 'trackId'), String(event.id)).toBe(false);
+    }
+
+    // 旧数据兼容：events.json 里场景事件带了 trackId，重新加载后也按契约省略。
+    const legacy = JSON.parse(readFileSync(store.eventsPath, 'utf8')) as Array<Record<string, unknown>>;
+    legacy.find((event) => event.id === 'evt-fire')!.trackId = 7;
+    writeFileSync(store.eventsPath, JSON.stringify(legacy), 'utf8');
+    const reopened = new AppStore(store.dataDir);
+    const loaded = reopened.listEvents();
+    expect(loaded.find((e) => e.id === 'evt-fire')).not.toHaveProperty('trackId');
+    expect(loaded.find((e) => e.id === 'evt-no-track')).not.toHaveProperty('trackId');
+  });
+
   it('CSV 写入带 BOM', () => {
     const { store, dir } = tempStore();
     const path = join(dir, '导出.csv');

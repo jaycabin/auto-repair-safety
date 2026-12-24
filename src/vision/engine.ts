@@ -6,25 +6,35 @@
  * - lite：coco + ppe（不加载/不运行 pose；poses 恒为空，poseMs=0）；
  * - behavior：coco + pose（不加载/不运行 ppe；detections 仅含 coco）。
  *
- * 单帧流程：JPEG 解码 → letterbox(640) → 按档位运行 coco / ppe / pose → 后处理/NMS → 归一化结果。
+ * 单帧流程：JPEG 解码 → letterbox(640) → 按档位运行 coco / ppe / pose → 后处理/NMS → 归一化结果
+ * →（可选，按 enabledExtendedRules）扩展启发式证据 fire/smoke/goggles/gloves/mask。
+ * coco 保留 person / cell phone / car / motorcycle / bus / truck；车辆类由分析器做车辆接近规则。
  * 启动只加载当前档位所需 session；运行期切换档位时按需懒加载缺少的 session（同一 session 的并发
  * 加载会合并为一个 Promise，失败后可重试）。已加载 session 在切换回较窄档位时不卸载（只跳过推理）。
+ *
+ * 线程策略（v1.2 F1-a）：ONNX Runtime 默认按逻辑核数建线程池；20 逻辑核机器上三个模型 ×
+ * analysisFps=3 持续推理会占满全部逻辑核，饿死 Electron 主进程、MediaRecorder 与 ffmpeg。
+ * 因此每个 InferenceSession 显式限制 intra-op 线程数（默认最多 4，且至少给系统留 1 个逻辑核），
+ * inter-op 固定 1。推理行为/模型/档位/懒加载逻辑均不变，只限制 CPU 并行度。
  *
  * 该模块同时被 worker.ts（Electron 主进程的 worker_threads 入口）、
  * scripts/vision-check.mjs 与 tests/vision-inference.test.ts 使用。
  */
 
 import { existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import * as ort from 'onnxruntime-node';
 import type {
+  ExtendedRuleKey,
   ModelProfile,
   RawDetection,
   RawPose,
   VisionFrameResult,
   VisionTimings,
 } from '../shared/types';
+import { ExtendedHeuristics } from './heuristics';
 import { MODEL_PROFILE_MODELS, normalizeModelProfile } from './profiles';
 import {
   COCO_CLASS_NAMES,
@@ -52,6 +62,47 @@ export const MODEL_FILES = {
 export type VisionModelKey = keyof typeof MODEL_FILES;
 export const VISION_MODEL_KEYS: readonly VisionModelKey[] = ['coco', 'ppe', 'pose'];
 
+/**
+ * ONNX Runtime 单 session 的 intra-op 线程数上限。
+ * 3 个模型串行推理，限制为 4 后最多占用 4 个逻辑核，给主进程/渲染/MediaRecorder/ffmpeg 留出余量。
+ */
+export const MAX_INTRA_OP_THREADS = 4;
+/** inter-op 线程数固定为 1（单模型顺序执行，不需要算子间并行线程）。 */
+export const DEFAULT_INTER_OP_THREADS = 1;
+
+/**
+ * 计算默认 intra-op 线程数：min(4, max(1, 逻辑核数 - 1))。
+ * - 20 核 → 4（T5 建议值）；8 核 → 4；5 核 → 4；
+ * - 4 核 → 3、3 核 → 2、2 核 → 1、1 核 → 1：始终至少留 1 个逻辑核给主进程/渲染/ffmpeg。
+ */
+export function resolveIntraOpThreads(logicalCores: number = availableParallelism()): number {
+  const cores =
+    Number.isFinite(logicalCores) && logicalCores > 0
+      ? Math.floor(logicalCores)
+      : availableParallelism();
+  return Math.max(1, Math.min(MAX_INTRA_OP_THREADS, cores - 1));
+}
+
+/** 默认 intra-op 线程数（模块加载时按当前机器逻辑核数计算，供报告/测试引用）。 */
+export const DEFAULT_INTRA_OP_THREADS = resolveIntraOpThreads();
+
+function normalizeThreadCount(value: number | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) return fallback;
+  // 覆盖值也不允许超过本机逻辑核数，避免调优参数误配造成超卖。
+  const ceiling = Math.max(1, availableParallelism());
+  return Math.max(1, Math.min(Math.floor(value), ceiling));
+}
+
+/** 单帧推理可选参数（v1.2）。 */
+export interface VisionAnalyzeOptions {
+  /**
+   * 当前启用的扩展规则。仅对 worker 负责的启发式规则生效：
+   * goggles/gloves/mask（人员级）与 fire/smoke（场景级）；occupancy/vehicle 由分析器处理，worker 忽略。
+   * 缺省或空数组表示不运行启发式扩展检测，结果与 v1.1 一致。
+   */
+  enabledExtendedRules?: readonly ExtendedRuleKey[];
+}
+
 export interface VisionEngineOptions {
   /** 模型目录（绝对路径或相对 cwd）。 */
   modelDir: string;
@@ -68,6 +119,16 @@ export interface VisionEngineOptions {
    * 预留给后续 DirectML/GPU 实验（需要对应 ORT 构建支持）。
    */
   executionProviders?: readonly string[];
+  /**
+   * 可选：覆盖 ONNX Runtime intra-op 线程数（默认 resolveIntraOpThreads()，见 F1-a）。
+   * 仅供测试/性能调优使用，不暴露到 UI/shared 契约。
+   */
+  intraOpNumThreads?: number;
+  /**
+   * 可选：覆盖 ONNX Runtime inter-op 线程数（默认 1）。
+   * 仅供测试/性能调优使用，不暴露到 UI/shared 契约。
+   */
+  interOpNumThreads?: number;
 }
 
 function errorMessage(error: unknown): string {
@@ -127,6 +188,9 @@ export class VisionEngine {
   readonly modelDir: string;
   /** create() 时指定的默认档位（analyzeJpeg 未传 modelProfile 时使用）。 */
   readonly defaultProfile: ModelProfile;
+  /** 实际传给每个 InferenceSession 的 intra-op / inter-op 线程数（F1-a；报告/测试可读）。 */
+  readonly intraOpNumThreads: number;
+  readonly interOpNumThreads: number;
 
   private readonly sessions: Partial<Record<VisionModelKey, ort.InferenceSession>> = {};
   private readonly loading = new Map<VisionModelKey, Promise<ort.InferenceSession>>();
@@ -134,6 +198,8 @@ export class VisionEngine {
   private readonly confidenceThreshold: number;
   private readonly iouThreshold: number;
   private readonly maxDetections: number;
+  /** 扩展启发式（fire/smoke 时序状态 + PPE 无状态分析）。 */
+  private readonly heuristics = new ExtendedHeuristics();
   private disposed = false;
 
   private constructor(
@@ -141,6 +207,7 @@ export class VisionEngine {
     defaultProfile: ModelProfile,
     thresholds: { confidenceThreshold: number; iouThreshold: number; maxDetections: number },
     executionProviders: string[],
+    threads: { intraOpNumThreads: number; interOpNumThreads: number },
   ) {
     this.modelDir = modelDir;
     this.defaultProfile = defaultProfile;
@@ -148,6 +215,8 @@ export class VisionEngine {
     this.iouThreshold = thresholds.iouThreshold;
     this.maxDetections = thresholds.maxDetections;
     this.executionProviders = executionProviders;
+    this.intraOpNumThreads = threads.intraOpNumThreads;
+    this.interOpNumThreads = threads.interOpNumThreads;
   }
 
   /**
@@ -166,6 +235,13 @@ export class VisionEngine {
         maxDetections: options.maxDetections ?? MAX_DETECTIONS,
       },
       [...(options.executionProviders ?? ['cpu'])],
+      {
+        intraOpNumThreads: normalizeThreadCount(options.intraOpNumThreads, DEFAULT_INTRA_OP_THREADS),
+        interOpNumThreads: normalizeThreadCount(
+          options.interOpNumThreads,
+          DEFAULT_INTER_OP_THREADS,
+        ),
+      },
     );
     try {
       await engine.ensureSessions(defaultProfile);
@@ -178,19 +254,22 @@ export class VisionEngine {
 
   /**
    * 处理一帧 JPEG，返回当前档位的检测与姿态。
-   * detections 顺序：coco（仅 person、cell phone）在前，ppe（5 类）在后，各自按 score 降序；
-   * behavior 档无 ppe；lite 档 poses 恒为空。切换档位时若所需 session 尚未加载会先懒加载
-   *（懒加载耗时不计入本帧 timings，但计入调用方端到端延迟）。
+   * detections 顺序：coco（person、cell phone、car、motorcycle、bus、truck）在前，
+   * ppe（5 类）在后，各自按 score 降序；仅在 options.enabledExtendedRules 含相应规则时，
+   * 末尾追加 heuristic 证据（fire/smoke/goggles/gloves/mask）。
+   * behavior 档无 ppe；lite 档 poses 恒为空（无姿态 ⇒ 不会产生 goggles/gloves/mask 证据）。
+   * 切换档位时若所需 session 尚未加载会先懒加载（懒加载耗时不计入本帧 timings，但计入调用方端到端延迟）。
    *
    * timings 语义：
    * - preprocessMs：JPEG 解码 + letterbox + 构造输入张量；
    * - detectMs：coco +（档位含 ppe 时）ppe 推理及后处理/NMS；
    * - poseMs：pose 推理及后处理/NMS（档位不含 pose 时为 0）；
-   * - totalMs：本帧端到端（含上述全部与状态组装）。
+   * - totalMs：本帧端到端（含上述全部、扩展启发式与状态组装）。
    */
   async analyzeJpeg(
     jpegBytes: Uint8Array,
     modelProfile?: ModelProfile,
+    options?: VisionAnalyzeOptions,
   ): Promise<VisionFrameResult> {
     if (this.disposed) throw new Error('VisionEngine has been disposed');
     const profile = normalizeModelProfile(modelProfile ?? this.defaultProfile, this.defaultProfile);
@@ -257,6 +336,24 @@ export class VisionEngine {
       poseMs = performance.now() - poseStart;
     }
 
+    // 扩展启发式：仅对请求中列出的规则计算；occupancy/vehicle 交由分析器处理。
+    // 启发式属于实验性附加证据，失败不应让整帧检测失败（记录后继续返回基础结果）。
+    const enabledExtendedRules = options?.enabledExtendedRules ?? [];
+    if (enabledExtendedRules.length > 0) {
+      try {
+        const heuristicDetections = this.heuristics.analyze({
+          image,
+          detections,
+          poses,
+          enabledExtendedRules,
+          now: Date.now(),
+        });
+        if (heuristicDetections.length > 0) detections.push(...heuristicDetections);
+      } catch (error) {
+        console.warn(`[vision] extended heuristic stage failed: ${errorMessage(error)}`);
+      }
+    }
+
     const totalMs = performance.now() - totalStart;
     const timings: VisionTimings = { preprocessMs, detectMs, poseMs, totalMs };
     return {
@@ -266,6 +363,14 @@ export class VisionEngine {
       poses,
       timings,
     };
+  }
+
+  /**
+   * 重置扩展启发式的时序状态（fire/smoke）。rules 缺省或空数组 = 重置全部；
+   * 非空时仅重置列出的规则。帧请求中未启用的场景规则也会自动清空历史。
+   */
+  resetHeuristics(rules?: readonly ExtendedRuleKey[]): void {
+    this.heuristics.reset(rules);
   }
 
   /** 释放已加载的 session。可重复调用；进行中的懒加载完成后会自动释放。 */
@@ -333,6 +438,9 @@ export class VisionEngine {
         const session = await ort.InferenceSession.create(file, {
           executionProviders: [...this.executionProviders],
           graphOptimizationLevel: 'all',
+          // F1-a：显式限制线程池，避免持续推理占满逻辑核、饿死主进程/渲染/ffmpeg。
+          intraOpNumThreads: this.intraOpNumThreads,
+          interOpNumThreads: this.interOpNumThreads,
         });
         if (this.disposed) {
           await session.release().catch(() => undefined);

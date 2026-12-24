@@ -723,6 +723,7 @@ export default function App() {
               api={api}
               config={config}
               camera={camera}
+              events={events}
               monitor={monitor}
               editRequest={editRequest}
               notify={notify}

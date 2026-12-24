@@ -382,7 +382,7 @@ describe('filterEvents 组合筛选', () => {
 });
 
 describe('计数与筛选建议', () => {
-  it('countByRule 覆盖全部 9 条规则（含 0）', () => {
+  it('countByRule 覆盖全部规则（含 0）', () => {
     const counts = countByRule(EVENTS);
     expect(Object.keys(counts).sort()).toEqual([...RULE_KEYS].sort());
     expect(counts.helmet).toBe(2);
@@ -509,7 +509,8 @@ describe('buildReport 聚合', () => {
       confirmed: 1,
     });
     expect(report.byRule.reduce((sum, row) => sum + row.count, 0)).toBe(report.total);
-    expect(report.byRule.filter((row) => row.count === 0)).toHaveLength(7);
+    // 3 条事件涉及 helmet×2 与 phone×1，其余规则均为 0（含 v1.2 新增规则）。
+    expect(report.byRule.filter((row) => row.count === 0)).toHaveLength(RULE_KEYS.length - 2);
 
     expect(report.byCamera.map((row) => row.key)).toEqual(['cam-1', 'cam-2', 'cam-3']);
     expect(report.byCamera.map((row) => row.label)).toEqual(['1 号工位', '2 号工位', '3 号工位']);

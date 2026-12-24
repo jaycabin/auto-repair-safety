@@ -1,0 +1,39 @@
+﻿T5 构建 / 打包产物核对（attempt 2，2026-12-23 重建；Node 22.24.0 / npm 10.9.9 / Electron 45.8.2）
+
+命令：npm run dist:win（内部 npm run build + electron-builder --win nsis portable --publish never）→ exit 0
+命令：node scripts/ci-finalize-artifacts.mjs → exit 0（Artifact verification PASSED）
+
+产物（F1 修复后重建；旧产物/旧 SHA256 已作废）：
+- AutoRepairGuard-Setup-1.2.0.exe
+  size=250,978,346 bytes (239.4 MB)
+  sha256=E7E1F38ADA1C86D20F6ED6041939004592CDBB1126293C7C7ADCBEBBE8314621
+  VersionInfo: FileVersion=1.2.0 ProductVersion=1.2.0 ProductName=安修卫士
+- AutoRepairGuard-1.2.0-portable.exe
+  size=222,318,192 bytes (212.0 MB)
+  sha256=D28BFC6BEC0396CA4F03B70F8042B28054F600790AF975D952D5BCA365646954
+  VersionInfo: FileVersion=1.2.0 ProductVersion=1.2.0 ProductName=安修卫士
+- release/win-unpacked/安修卫士.exe
+  size=250,959,360 bytes
+  sha256=47DC083F40F6180B4880C9CA6EF71FC87B1CFDB39B0061B7AB6470121CD0503A
+  VersionInfo: FileVersion=1.2.0 ProductVersion=1.2.0.0 ProductName=安修卫士
+- release/SHA256SUMS.txt 由 ci-finalize-artifacts 生成（2 条），与上表一致。
+- 对比 attempt 1 旧产物：Setup 250,977,765 B / FADABDD0… → 250,978,346 B / E7E1F38A…；portable 222,316,543 B / F7ABD9F2… → 222,318,192 B / D28BFC6B…（重建后已更新）。
+
+打包内修复核对：
+- resources/app/dist-electron/vision-worker.cjs（117,932 B）含 resolveIntraOpThreads / intraOpNumThreads（T7 F1-a）。
+- resources/app/dist/assets/index-DfYHWyAs.js（516,382 B）为 T9 录制修复后的渲染层 bundle（captureStream(10) + 时长校验）。
+- resources/app/dist-electron/main.cjs 297,483 B、preload.cjs 3,699 B。
+
+smoke：
+- dev：node scripts/smoke-electron.mjs（未传 SMOKE_ELECTRON_ARGS）→ exit 0 PASS；Chromium profile 隔离到 test-results/electron-smoke-profile/dev；真实 ONNX persons=3、inferenceMs≈190、0 page error（smoke-dev-report.txt）。
+- packaged：node scripts/smoke-electron.mjs --packaged --user-data-dir=<isolated> → exit 0 PASS；Chromium profile 为 caller-provided；真实 ONNX persons=3、inferenceMs≈180、0 page error（smoke-packaged-report.txt）。
+
+构建输出（最终）：
+- dist-electron/main.cjs 297,483 B（290.5 KB）
+- dist-electron/preload.cjs 3,699 B（3.6 KB）
+- dist-electron/vision-worker.cjs 117,932 B（115.2 KB）
+- dist/index.html 0.76 KB；assets/index-DfYHWyAs.js 516,382 B；assets/index-*.css 130.09 KB
+- 仅有 chunk >500 KB 的非阻断 vite 告警。
+
+ci-finalize-artifacts 非阻断 note（上游配置既有）：
+- onnxruntime-node 仍带 linux/darwin/win32-arm64 预编译负载，包体偏大；构建有效。

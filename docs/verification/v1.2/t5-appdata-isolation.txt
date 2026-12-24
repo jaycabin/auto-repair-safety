@@ -1,0 +1,16 @@
+T5 T8 复验：真实用户数据 / Chromium profile 隔离（2026-12-23，attempt 2）
+
+- 实机 UI 验收：AR_DATA_DIR=.test-data/t5-electron-data + --user-data-dir=.test-data/t5-verify/electron-user-data；未启动已安装应用。
+- 稳定性复现：AR_DATA_DIR=.test-data/t5-verify/stability-data + --user-data-dir=.test-data/t5-verify/stability-userdata。
+- dev smoke（scripts/smoke-electron.mjs，未传 SMOKE_ELECTRON_ARGS）：日志显示 Chromium profile 已隔离到
+  <repo>/test-results/electron-smoke-profile/dev（isolated default; retained for diagnosis）；
+  AR_DATA_DIR=<repo>/test-results/electron-smoke-data/dev；PASS，真实 ONNX persons=3、0 page error。
+- packaged smoke（release/win-unpacked/安修卫士.exe，显式 --user-data-dir=.test-data/t5-verify/smoke-packaged-userdata-attempt2）：
+  Chromium profile 为 caller-provided；PASS，真实 ONNX persons=3、0 page error。
+- 对比真实 %APPDATA%/AutoRepairGuard（验收前 23:11 快照 vs dev smoke 后 23:15 快照 vs packaged smoke 后最终快照；
+  16 个关键文件：config.json、events.json、Session Storage/*、Preferences、DIPS、DevToolsActivePort、Network/*）：changed: 0。
+  - config.json：982 B，SHA256 44358316…，mtime 2026-12-22T16:34:05.960Z 均未变；
+  - events.json：11,851 B，SHA256 537ee630…，mtime 2026-12-23T11:22:11.455Z 均未变；
+  - profile 文件 mtime 仍为 2026-12-23T14:16:11Z（attempt 1 首次 smoke 遗留），本轮未再写入。
+- 用户数据（config/events/snapshots/clips/exports）未被本轮触碰；已安装应用未启动。
+- 说明：attempt 1 首次 dev smoke 是旧脚本（无 --user-data-dir）造成的唯一一次真实 profile 写入；T8 修复后本轮未复现。

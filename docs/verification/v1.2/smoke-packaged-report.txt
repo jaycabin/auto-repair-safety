@@ -1,0 +1,75 @@
+# Electron smoke report — packaged
+
+- Time (UTC): 2026-12-23T15:22:21.228Z
+- Mode: packaged (D:\auto-repair-guard\source\auto-repair-safety\release\win-unpacked\安修卫士.exe)
+- Host: win32/x64, Node v22.24.0
+- Result: PASS
+
+
+- Window title: "值班总览 · 安修卫士"
+- URL: file:///D:/auto-repair-guard/source/auto-repair-safety/release/win-unpacked/resources/app/dist/index.html
+- Root children: 1
+- Body text length: 21
+- Screenshot: ..\..\.test-data\t5-verify\smoke-packaged-attempt2\smoke-packaged.png
+
+## Checks
+- [x] build outputs present — dist/ + dist-electron/
+- [x] packaged executable found — D:\auto-repair-guard\source\auto-repair-safety\release\win-unpacked\安修卫士.exe
+- [x] Electron launched
+- [x] BrowserWindow created
+- [x] renderer produced body text — 21 chars
+- [x] UI identity (title contains 安修 or core UI text visible) — title="值班总览 · 安修卫士"; matched a core UI label in body text
+- [x] preload API window.autoRepairAPI available
+- [x] detect IPC returned ok:true — frameId=smoke-packaged-1798039342252-3d0qyd
+- [x] detect found >= 2 persons — persons=3, width=960, height=641
+- [x] detect timings.totalMs > 0 — {"inferenceMs":180.4678,"totalMs":515.4510000000001}
+- [x] listEvents callable — events=0
+- [x] renderer did not crash
+- [x] no uncaught renderer exception — 0 page error(s)
+- [x] app process still running — running
+
+## Body text (start)
+```
+安
+安修卫士
+正在加载本地配置与模型信息…
+```
+
+## Detection chain (renderer → preload → IPC → worker → ONNX)
+- Fixture: tests/fixtures/sample-ppe.jpg (assert persons >= 2)
+- IPC round trip (Node wall clock): 530 ms
+```json
+{
+  "hasApi": true,
+  "cameraId": "cam-workshop-1",
+  "detect": {
+    "ok": true,
+    "error": null,
+    "frameId": "smoke-packaged-1798039342252-3d0qyd",
+    "personsCount": 3,
+    "eventsCount": 0,
+    "width": 960,
+    "height": 641,
+    "timings": {
+      "inferenceMs": 180.4678,
+      "totalMs": 515.4510000000001
+    }
+  },
+  "events": {
+    "callable": true,
+    "isArray": true,
+    "count": 0
+  }
+}
+```
+
+## Uncaught renderer errors
+(none)
+
+## Console error/warning messages
+(none)
+
+## Main-process stderr (tail)
+```
+(empty)
+```

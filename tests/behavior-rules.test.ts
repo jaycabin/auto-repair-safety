@@ -463,9 +463,18 @@ describe('默认关闭、基础规则与模型档位', () => {
     expect(events.some((event) => ['running', 'sleeping', 'climbing', 'smoking'].includes(event.type))).toBe(false);
   });
 
-  it('档位→规则支持表：lite 无姿态规则、behavior 无 PPE 规则', () => {
+  it('档位→规则支持表（v1.2 扩展矩阵）：lite 无姿态规则、behavior 无 PPE 规则', () => {
     expect(supportedRulesForProfile('standard')).toEqual(RULE_KEYS);
-    expect(supportedRulesForProfile('lite')).toEqual(['helmet', 'vest', 'phone', 'zone']);
+    expect(supportedRulesForProfile('lite')).toEqual([
+      'helmet',
+      'vest',
+      'phone',
+      'zone',
+      'occupancy',
+      'vehicle',
+      'fire',
+      'smoke',
+    ]);
     expect(supportedRulesForProfile('behavior')).toEqual([
       'fall',
       'phone',
@@ -474,11 +483,24 @@ describe('默认关闭、基础规则与模型档位', () => {
       'sleeping',
       'climbing',
       'smoking',
+      'goggles',
+      'gloves',
+      'mask',
+      'occupancy',
+      'vehicle',
+      'fire',
+      'smoke',
     ]);
     expect(isRuleSupportedByProfile('standard', 'climbing')).toBe(true);
     expect(isRuleSupportedByProfile('lite', 'fall')).toBe(false);
     expect(isRuleSupportedByProfile('lite', 'running')).toBe(false);
+    expect(isRuleSupportedByProfile('lite', 'goggles')).toBe(false);
+    expect(isRuleSupportedByProfile('lite', 'occupancy')).toBe(true);
+    expect(isRuleSupportedByProfile('lite', 'fire')).toBe(true);
     expect(isRuleSupportedByProfile('behavior', 'helmet')).toBe(false);
+    expect(isRuleSupportedByProfile('behavior', 'vest')).toBe(false);
+    expect(isRuleSupportedByProfile('behavior', 'goggles')).toBe(true);
+    expect(isRuleSupportedByProfile('behavior', 'vehicle')).toBe(true);
     expect(isRuleSupportedByProfile('behavior', 'smoking')).toBe(true);
   });
 

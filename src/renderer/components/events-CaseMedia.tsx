@@ -9,6 +9,7 @@ import {
 import type { AutoRepairApi, EventRecord } from '../../shared/types';
 import { RULE_ICON, Spinner } from './ui';
 import { friendlyError, ruleMeta } from '../lib/format';
+import { eventTrackTag } from '../lib/overlayModel';
 
 type MediaTab = 'snapshot' | 'video';
 
@@ -262,7 +263,8 @@ export function EventsCaseMedia({
       {tab === 'snapshot' ? (
         <div className="case-media-caption">
           <RuleIcon size={12} aria-hidden="true" />
-          {ruleMeta(event.type).label} · 人员 #{event.trackId}
+          {ruleMeta(event.type).label}
+          {eventTrackTag(event) ? ` · ${eventTrackTag(event)}` : ' · 场景级事件'}
         </div>
       ) : null}
     </div>

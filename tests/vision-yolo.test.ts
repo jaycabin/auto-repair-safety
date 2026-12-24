@@ -7,10 +7,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { NormalizedBox } from '../src/shared/types';
 import {
+  COCO_BUS_CLASS_ID,
+  COCO_CAR_CLASS_ID,
   COCO_CELL_PHONE_CLASS_ID,
   COCO_CLASS_NAMES,
   COCO_KEPT_CLASS_IDS,
+  COCO_MOTORCYCLE_CLASS_ID,
   COCO_PERSON_CLASS_ID,
+  COCO_TRUCK_CLASS_ID,
+  COCO_VEHICLE_CLASS_IDS,
+  COCO_VEHICLE_LABELS,
   CONFIDENCE_THRESHOLD,
   KEYPOINT_COUNT,
   NMS_IOU_THRESHOLD,
@@ -185,11 +191,19 @@ function buildPoseOutput(
 }
 
 describe('类别映射与阈值常量', () => {
-  it('COCO 80 类：person=0、cell phone=67，只保留这两类', () => {
+  it('COCO 80 类：person=0、cell phone=67、车辆 car/motorcycle/bus/truck 保留（bicycle 不保留）', () => {
     expect(COCO_CLASS_NAMES).toHaveLength(80);
     expect(COCO_CLASS_NAMES[COCO_PERSON_CLASS_ID]).toBe('person');
     expect(COCO_CLASS_NAMES[COCO_CELL_PHONE_CLASS_ID]).toBe('cell phone');
-    expect(COCO_KEPT_CLASS_IDS).toEqual([0, 67]);
+    expect(COCO_CLASS_NAMES[COCO_CAR_CLASS_ID]).toBe('car');
+    expect(COCO_CLASS_NAMES[COCO_MOTORCYCLE_CLASS_ID]).toBe('motorcycle');
+    expect(COCO_CLASS_NAMES[COCO_BUS_CLASS_ID]).toBe('bus');
+    expect(COCO_CLASS_NAMES[COCO_TRUCK_CLASS_ID]).toBe('truck');
+    expect(COCO_VEHICLE_CLASS_IDS).toEqual([2, 3, 5, 7]);
+    expect(COCO_VEHICLE_LABELS).toEqual(['car', 'motorcycle', 'bus', 'truck']);
+    expect(COCO_KEPT_CLASS_IDS).toEqual([0, 2, 3, 5, 7, 67]);
+    // bicycle(1) 暂不保留；suitcase(28) 仍作为非保留类对照。
+    expect(COCO_KEPT_CLASS_IDS).not.toContain(1);
     expect(COCO_CLASS_NAMES[28]).toBe('suitcase');
   });
 
@@ -524,8 +538,8 @@ describe('parseDetectOutput（ppe 类序）', () => {
   });
 });
 
-describe('parseDetectOutput（coco 只保留 person / cell phone）', () => {
-  it('非保留类即使分数更高也只按 argmax 处理；person 与 cell phone 保留', () => {
+describe('parseDetectOutput（coco 保留 person / cell phone / 车辆）', () => {
+  it('非保留类即使分数更高也只按 argmax 处理；person、cell phone 与车辆保留', () => {
     const output = buildDetectOutput(84, 6, [
       { anchor: 0, classId: 0, score: 0.9, box: BOX_A }, // person
       {
@@ -553,20 +567,51 @@ describe('parseDetectOutput（coco 只保留 person / cell phone）', () => {
     expect(detections.map((detection) => detection.label)).toEqual([
       'person',
       'cell phone',
+      'car',
       'cell phone',
     ]);
-    expect(detections.map((detection) => detection.model)).toEqual(['coco', 'coco', 'coco']);
+    expect(detections.map((detection) => detection.model)).toEqual(['coco', 'coco', 'coco', 'coco']);
     expect(detections[0].score).toBeCloseTo(0.9, 6);
     expect(detections[1].score).toBeCloseTo(0.8, 6);
-    expect(detections[2].score).toBeCloseTo(0.16, 6);
+    expect(detections[2].score).toBeCloseTo(0.8, 6);
+    expect(detections[3].score).toBeCloseTo(0.16, 6);
     for (const detection of detections) {
-      expect(['person', 'cell phone']).toContain(detection.label);
+      expect(['person', 'cell phone', 'car', 'motorcycle', 'bus', 'truck']).toContain(detection.label);
       expectNormalizedBox(detection.box);
     }
     expectNormalizedBox(detections[0].box, EXPECTED_A);
-    // 保留类过滤后，suitcase / car 等绝不会出现在结果中。
+    // 保留类过滤后，suitcase 等非保留类绝不会出现在结果中；车辆类按 argmax 保留。
     expect(detections.some((detection) => detection.label === 'suitcase')).toBe(false);
-    expect(detections.some((detection) => detection.label === 'car')).toBe(false);
+    expect(detections.some((detection) => detection.label === 'car')).toBe(true);
+  });
+
+  it('车辆类：car/motorcycle/bus/truck 按 argmax 保留，bicycle/其它类被过滤', () => {
+    const output = buildDetectOutput(84, 6, [
+      { anchor: 0, classId: 2, score: 0.9, box: { cx: 100, cy: 320, w: 80, h: 60 } }, // car
+      { anchor: 1, classId: 3, score: 0.8, box: { cx: 200, cy: 320, w: 60, h: 60 } }, // motorcycle
+      { anchor: 2, classId: 5, score: 0.7, box: { cx: 300, cy: 320, w: 120, h: 80 } }, // bus
+      { anchor: 3, classId: 7, score: 0.6, box: { cx: 400, cy: 320, w: 120, h: 80 } }, // truck
+      { anchor: 4, classId: 1, score: 0.95, box: { cx: 500, cy: 320, w: 60, h: 60 } }, // bicycle（未保留）
+      { anchor: 5, classId: 0, score: 0.5, box: { cx: 600, cy: 320, w: 40, h: 80 } }, // person
+    ]);
+    const detections = parseDetectOutput(output, {
+      model: 'coco',
+      classNames: COCO_CLASS_NAMES,
+      keptClassIds: COCO_KEPT_CLASS_IDS,
+      transform: HD_TRANSFORM,
+    });
+    expect(detections.map((detection) => detection.label)).toEqual([
+      'car',
+      'motorcycle',
+      'bus',
+      'truck',
+      'person',
+    ]);
+    expect(detections.some((detection) => detection.label === 'bicycle')).toBe(false);
+    for (const detection of detections) {
+      expect(detection.model).toBe('coco');
+      expect(detection.score).toBeGreaterThanOrEqual(CONFIDENCE_THRESHOLD);
+    }
   });
 
   it('未传入 keptClassIds 时返回所有类别（便于调试/对照）', () => {
