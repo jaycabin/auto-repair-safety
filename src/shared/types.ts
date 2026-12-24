@@ -376,6 +376,17 @@ export interface ModelInfo {
   license: string;
 }
 
+export interface PlatformCapabilities {
+  /** 开机自启机制：Windows/macOS 使用登录项，Linux 使用 XDG autostart，开发模式/不支持时为 unsupported。 */
+  autostart: 'login-item' | 'xdg-autostart' | 'unsupported';
+  /** 当前是否已创建托盘图标（关闭到托盘生效的前提）。 */
+  trayActive: boolean;
+  /** 全局静音快捷键当前是否注册成功。 */
+  muteShortcut: boolean;
+  /** Linux 会话类型（x11 / wayland / tty），其他平台为 null。 */
+  sessionType: string | null;
+}
+
 export interface AppInfo {
   appName: string;
   version: string;
@@ -386,6 +397,7 @@ export interface AppInfo {
   modelsDir: string;
   models: ModelInfo[];
   disclaimer: string;
+  capabilities?: PlatformCapabilities;
 }
 
 export interface ExportResult {

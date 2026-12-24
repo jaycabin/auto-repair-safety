@@ -67,6 +67,15 @@ import type { NotificationDispatchResult } from './notifications';
 import { applyLinuxAutostart } from './linuxDesktop';
 import { tightenDataPermissions } from './filePermissions';
 
+function linuxSessionType(): string | null {
+  if (process.platform !== 'linux') return null;
+  const type = process.env.XDG_SESSION_TYPE?.trim().toLowerCase();
+  if (type) return type;
+  if (process.env.WAYLAND_DISPLAY) return 'wayland';
+  if (process.env.DISPLAY) return 'x11';
+  return null;
+}
+
 if (process.platform === 'linux') {
   // 新建应用数据、快照、审计文件默认私有；连接旧数据时再递归收紧既有文件。
   process.umask(0o077);
@@ -488,7 +497,12 @@ function applyDutySettings(config: AppConfig): void {
           desktopName: APP_ID,
           // AppImage runs from a temporary mount; APPIMAGE is the stable path.
           execPath: process.env.APPIMAGE || process.execPath,
-          args: [...LINUX_AUTOSTART_ARGS],
+          // 与 .desktop 一样走 X11/XWayland；若用户当前用 --no-sandbox 启动
+          // （AppImage 在受限环境下的回退），自启也带上同一参数才能正常起来。
+          args: [
+            ...LINUX_AUTOSTART_ARGS,
+            ...(process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : []),
+          ],
           appName: APP_NAME,
         });
         if (!result.ok) console.error('[main] 设置 Linux 登录自启失败:', result.error || result.path);
@@ -530,6 +544,18 @@ function setupIpc(): void {
       models: modelInfos(),
       disclaimer:
         '当前为公开模型演示基线，未使用汽修现场数据训练或验证；检测结果仅供参考，不应用于处罚或事故责任认定。遮挡、逆光、远距离或人员过小会显示“无法判定”。',
+      capabilities: {
+        autostart: !app.isPackaged
+          ? 'unsupported'
+          : process.platform === 'linux'
+            ? 'xdg-autostart'
+            : process.platform === 'win32' || process.platform === 'darwin'
+              ? 'login-item'
+              : 'unsupported',
+        trayActive: Boolean(tray),
+        muteShortcut: muteShortcutRegistered,
+        sessionType: linuxSessionType(),
+      },
     };
   });
 

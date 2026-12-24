@@ -196,7 +196,13 @@ export function SettingsPage({
           </div>
         </section>
 
-        <DutyPanel config={config} saveConfig={saveConfig} notify={notify} />
+        <DutyPanel
+          config={config}
+          saveConfig={saveConfig}
+          notify={notify}
+          capabilities={appInfo?.capabilities}
+          platform={appInfo?.platform}
+        />
 
         <NotificationsPanel api={api} config={config} saveConfig={saveConfig} notify={notify} />
 

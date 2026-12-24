@@ -301,14 +301,16 @@ describe('ONNX Runtime 线程限制（F1-a）', () => {
   }, TEST_TIMEOUT);
 
   it('线程数可显式覆盖（测试/调优用），覆盖后仍可正常推理；非法值回退默认', async () => {
+    // 覆盖值仍会被限制在本机逻辑核数以内：2 核 CI 上 3 会被夹到 2。
+    const cores = availableParallelism();
     const custom = await VisionEngine.create({
       modelDir: MODEL_DIR,
       intraOpNumThreads: 2,
       interOpNumThreads: 3,
     });
     try {
-      expect(custom.intraOpNumThreads).toBe(2);
-      expect(custom.interOpNumThreads).toBe(3);
+      expect(custom.intraOpNumThreads).toBe(Math.max(1, Math.min(2, cores)));
+      expect(custom.interOpNumThreads).toBe(Math.max(1, Math.min(3, cores)));
       const result = await custom.analyzeJpeg(new Uint8Array(readFileSync(SAMPLE_PATH)));
       expectDemoBaseline(result);
     } finally {

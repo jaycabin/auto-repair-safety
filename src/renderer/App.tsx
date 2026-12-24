@@ -347,9 +347,11 @@ export default function App() {
       const normalized = normalizeConfig(saved);
       configRef.current = normalized;
       setConfig(normalized);
+      // 值班设置可能改变托盘/快捷键/自启状态，刷新能力信息供设置页显示。
+      void loadInfo();
       return normalized;
     },
-    [api, ensureUnlocked],
+    [api, ensureUnlocked, loadInfo],
   );
 
   const saveZones = useCallback(

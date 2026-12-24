@@ -130,3 +130,87 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  verify-ubuntu-24-04:
+    name: Ubuntu 24.04 installed-package smoke & real screenshots
+    runs-on: ubuntu-24.04
+    needs: build-linux
+    timeout-minutes: 35
+    steps:
+      - name: Checkout verification tooling
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Playwright launcher and Xvfb/fonts
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb fonts-noto-cjk
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: AutoRepairGuard-Linux-x64
+          path: download
+
+      - name: Install the .deb on Ubuntu 24.04
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          ls -lh download
+          sudo apt-get install -y ./download/auto-repair-guard-*.deb
+          echo "--- installed binary ---"
+          command -v auto-repair-guard || true
+          dpkg -L auto-repair-guard 2>/dev/null | grep -E 'auto-repair-guard$|\.desktop$|icons/.*auto' | head -20 || true
+          ls -la /opt/安修卫士/ 2>/dev/null | head -15 || true
+
+      - name: Smoke test installed .deb (UI + real ONNX detection)
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1440x900x24" env SMOKE_LABEL=ubuntu-24-04-deb \
+            node scripts/smoke-linux.mjs --exe /usr/bin/auto-repair-guard
+
+      - name: Smoke test AppImage (no FUSE; extract-and-run)
+        timeout-minutes: 12
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          APPIMAGE=$(ls download/auto-repair-guard-*.AppImage | head -n 1)
+          chmod +x "$APPIMAGE"
+          xvfb-run -a -s "-screen 0 1440x900x24" env SMOKE_LABEL=ubuntu-24-04-appimage \
+            SMOKE_EXECUTABLE="$PWD/$APPIMAGE" node scripts/smoke-linux.mjs
+
+      - name: Capture real Ubuntu screenshots from installed .deb
+        timeout-minutes: 15
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1440x900x24" env CAPTURE_LABEL=ubuntu-24-04 \
+            CAPTURE_EXE=/usr/bin/auto-repair-guard CAPTURE_OUT=test-results/app-screenshots-linux \
+            node scripts/capture-screens-linux.mjs
+
+      - name: Upload Linux smoke reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-smoke-report
+          path: test-results/linux-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Ubuntu screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-screenshots-linux
+          path: test-results/app-screenshots-linux/
+          if-no-files-found: ignore
+          retention-days: 14
