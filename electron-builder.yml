@@ -32,13 +32,10 @@ files:
   # Production node_modules are collected by electron-builder automatically
   # from package-lock.json (onnxruntime-node, ffmpeg-static, ...).
   #
-  # onnxruntime-node ships prebuilt binaries for every OS/arch in the npm
-  # package (~294 MB). We only build Windows x64, so drop macOS/Linux and
-  # Windows arm64 payloads. These patterns are package-relative for the
-  # node_modules collector and harmless for the app-root matcher.
-  - "!bin/napi-v6/darwin/**"
-  - "!bin/napi-v6/linux/**"
-  - "!bin/napi-v6/win32/arm64/**"
+  # onnxruntime-node ships prebuilt binaries for every OS/arch. Platform
+  # pruning must be declared per platform below (win.files / linux.files) so
+  # a pattern for macOS/Linux never removes the current platform's Linux x64
+  # payload. Keep the patterns normalized under node_modules/.
 
 # Models ship next to app.asar/app as resources/models/*.onnx (+ README for
 # provenance/licence notes). In the packaged app the main process resolves
@@ -70,6 +67,13 @@ buildDependenciesFromSource: false
 win:
   icon: build/icon.ico
   requestedExecutionLevel: asInvoker
+  files:
+    - dist/**
+    - dist-electron/**
+    - package.json
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**"
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**"
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
   target:
     - target: nsis
       arch:
@@ -77,6 +81,41 @@ win:
     - target: portable
       arch:
         - x64
+
+linux:
+  icon: build/icons
+  executableName: auto-repair-guard
+  # Keep the full parity feature set on Ubuntu: XWayland is the default
+  # (always-on-top/global shortcuts/tray); native Wayland is an explicit,
+  # documented opt-in via CLI rather than the .desktop default.
+  executableArgs:
+    - --ozone-platform=x11
+  category: Utility
+  maintainer: "Jay <jaycabin@users.noreply.github.com>"
+  synopsis: "汽修/检测场地人员安全智能检测与提醒系统"
+  description: "本地离线运行的人员安全智能检测与提醒应用，支持摄像头、本地视频和 RTSP。"
+  syncDesktopName: true
+  artifactName: "auto-repair-guard-${version}-${arch}.${ext}"
+  target:
+    - target: deb
+      arch:
+        - x64
+    - target: AppImage
+      arch:
+        - x64
+  desktop:
+    entry:
+      Name: "安修卫士"
+      GenericName: "安全监测"
+      Comment: "汽修/检测场地人员安全智能检测与提醒系统"
+      Categories: "Utility;"
+  files:
+    - dist/**
+    - dist-electron/**
+    - package.json
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**"
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**"
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**"
 
 nsis:
   artifactName: AutoRepairGuard-Setup-${version}.${ext}

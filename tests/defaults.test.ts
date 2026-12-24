@@ -124,8 +124,8 @@ describe('v1.2 共享契约 — 规则与元数据', () => {
 });
 
 describe('v1.2 共享契约 — 版本、默认值与参数', () => {
-  it('APP_VERSION 为 1.2.0，配置 schema version 仍为 2', () => {
-    expect(APP_VERSION).toBe('1.2.0');
+  it('APP_VERSION 为 1.2.1，配置 schema version 仍为 2', () => {
+    expect(APP_VERSION).toBe('1.2.1');
     expect(createDefaultConfig().version).toBe(2);
   });
 

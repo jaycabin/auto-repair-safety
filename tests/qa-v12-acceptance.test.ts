@@ -34,9 +34,9 @@ const readRepoFile = (relativePath: string): string => readFileSync(join(ROOT, r
 const BOX = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
 
 describe('T5 独立验收 — 发布与跨模块契约', () => {
-  it('发布版本 1.2.0 与 package.json、v1.2 计划/README 验收入口一致', () => {
+  it('发布版本 1.2.1 与 package.json、v1.2 计划/README 验收入口一致', () => {
     const pkg = JSON.parse(readRepoFile('package.json')) as { version?: string };
-    expect(APP_VERSION).toBe('1.2.0');
+    expect(APP_VERSION).toBe('1.2.1');
     expect(pkg.version).toBe(APP_VERSION);
     const readme = readRepoFile('README.md');
     const plan = readRepoFile('docs/功能扩展-v1.2.md');

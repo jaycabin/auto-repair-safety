@@ -1,0 +1,132 @@
+# 安修卫士 (AutoRepairGuard) — Ubuntu Linux build & package
+#
+# Triggers: push to main and the Ubuntu port branch, manual workflow_dispatch.
+# Artifacts: AutoRepairGuard-Linux-x64 (*.deb + *.AppImage + SHA256SUMS.txt)
+#
+# The Linux build must run on Ubuntu (not Windows): ffmpeg-static and
+# onnxruntime-node install platform-specific binaries, and electron-builder's
+# fpm/AppImage tooling only produces Linux packages on a Linux host.
+# ONNXRUNTIME_NODE_INSTALL=skip avoids downloading the CUDA provider that the
+# CPU-only vision engine never uses.
+
+name: Build Linux (Ubuntu)
+
+on:
+  push:
+    branches:
+      - main
+      - feat/ubuntu-port-1.2.1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+  ONNXRUNTIME_NODE_INSTALL: "skip"
+
+jobs:
+  build-linux:
+    name: Ubuntu 22.04 x64 build & package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux runtime and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-0 libnss3 libasound2 libgbm1 libnotify4 libxss1 libxtst6 \
+            libatspi2.0-0 libsecret-1-0 xdg-utils libxshmfence1 libdrm2 \
+            xvfb libfuse2 fonts-noto-cjk
+          sudo apt-get install -y --no-install-recommends libayatana-appindicator3-1 || \
+            sudo apt-get install -y --no-install-recommends libappindicator3-1
+
+      - name: Show toolchain versions
+        run: |
+          node --version
+          npm --version
+          uname -a
+
+      - name: Install dependencies (npm ci)
+        timeout-minutes: 20
+        run: npm ci --no-audit --no-fund
+
+      - name: Preflight native binaries
+        run: |
+          test -x node_modules/ffmpeg-static/ffmpeg
+          node_modules/ffmpeg-static/ffmpeg -version | head -n 2
+          test -f node_modules/onnxruntime-node/bin/napi-v6/linux/x64/onnxruntime_binding.node
+          test -f node_modules/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so.1
+          node -e "console.log('onnx linux payload OK', process.platform, process.arch)"
+
+      - name: Typecheck
+        timeout-minutes: 10
+        run: npm run typecheck
+
+      - name: Unit tests
+        timeout-minutes: 20
+        run: npm test
+
+      - name: Vision smoke check
+        timeout-minutes: 10
+        run: npm run vision:check
+
+      - name: Build renderer and Electron bundles
+        timeout-minutes: 10
+        run: npm run build
+
+      - name: Package .deb and AppImage
+        timeout-minutes: 30
+        run: npx electron-builder --linux deb AppImage --x64 --publish never
+
+      - name: Verify Linux artifacts and write SHA256SUMS.txt
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          ls -lh release/*.deb release/*.AppImage
+          dpkg-deb --info release/*.deb | sed -n '1,40p'
+          test -x release/linux-unpacked/auto-repair-guard
+          test -f release/linux-unpacked/resources/app/package.json
+          test -f release/linux-unpacked/resources/models/coco-yolo11n.onnx
+          test -x release/linux-unpacked/resources/app/node_modules/ffmpeg-static/ffmpeg
+          echo '--- onnxruntime-node platform payloads ---'
+          find release/linux-unpacked/resources/app/node_modules/onnxruntime-node/bin/napi-v6 -maxdepth 2 -type d | sort
+          if find release/linux-unpacked/resources/app/node_modules/onnxruntime-node/bin/napi-v6 -maxdepth 2 -type d \( -name darwin -o -name win32 \) | grep -q .; then
+            echo 'ERROR: non-Linux onnxruntime-node payload found in Linux package' >&2
+            exit 1
+          fi
+          if find release/linux-unpacked/resources/app/node_modules/onnxruntime-node/bin/napi-v6/linux -maxdepth 1 -type d -name arm64 | grep -q .; then
+            echo 'ERROR: arm64 onnxruntime-node payload found in Linux x64 package' >&2
+            exit 1
+          fi
+          echo '--- desktop entry ---'
+          find release/linux-unpacked -name '*.desktop' -maxdepth 2 -print -exec sed -n '1,40p' {} \;
+          cd release
+          sha256sum auto-repair-guard-*.deb auto-repair-guard-*.AppImage > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: AutoRepairGuard-Linux-x64
+          path: |
+            release/auto-repair-guard-*.deb
+            release/auto-repair-guard-*.AppImage
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

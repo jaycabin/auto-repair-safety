@@ -6,7 +6,7 @@
 >
 > 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
-> **当前版本：v1.2.0** · 2026-12-23（[功能扩展-v1.2](docs/功能扩展-v1.2.md) · [v1.2 验收报告](docs/verification/v1.2验收报告.md)）：新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾 7 条默认关闭的扩展规则、场景级事件、场景框与标注视频导出；T5 独立验收通过（25 文件 / 321 项测试、61/61 实机检查、3× 录制复验与 Windows 打包）。Ubuntu 移植按[移植计划](#)推进中。
+> **当前版本：v1.2.0** · 2026-12-23（[功能扩展-v1.2](docs/功能扩展-v1.2.md) · [v1.2 验收报告](docs/verification/v1.2验收报告.md)）：新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾 7 条默认关闭的扩展规则、场景级事件、场景框与标注视频导出；T5 独立验收通过（25 文件 / 321 项测试、61/61 实机检查、3× 录制复验与 Windows 打包）。
 >
 > **v1.0.0 + v1.1 功能扩展** · 2026-12-22（[功能规划](docs/功能规划-v1.1.md) · [v1.1 验收报告](docs/v1.1验收报告.md) · [Lucian动效补充](docs/Lucian动效补充.md)）：1–13 项功能全部落地，新增「报表」页：提醒策略、事件批量/撤销/快捷键、留存与备份、无人值守与画面健康、事件前后短视频、多工位切换与轮巡、时段规则、误报样本库、区域编辑升级、PIN 与操作审计、行为规则与模型档位、Webhook 通知 · 最终 Windows 构建：[run #51079780772](https://github.com/jaycabin/auto-repair-safety/actions/runs/51079780772)（全部步骤成功） · [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍为初版界面构建
 

@@ -23,7 +23,7 @@ import type {
 
 export const APP_NAME = '安修卫士';
 export const APP_NAME_EN = 'AutoRepair Guard';
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 export const APP_ID = 'com.jaycabin.autorepairguard';
 
 export const CORE_RULE_KEYS: RuleKey[] = ['helmet', 'vest', 'fall', 'phone', 'zone'];
