@@ -7,13 +7,13 @@
 >
 > 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
-> **当前版本：v1.2.1 · Ubuntu 移植** · 2026-12-24（[Ubuntu移植说明](docs/Ubuntu移植说明.md)）：新增 Ubuntu 22.04/24.04 x64 的 `.deb` 与 AppImage 构建、XDG 开机自启、`desktopName` 桌面身份、数据目录 0700/0600 隐私权限、speech-dispatcher 语音/媒体/IME/PIN 适配；**v1.2.1 产物（Windows + Ubuntu）已发布至 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，6 个附件；2026-12-25 已替换为最新 CI 构建，哈希见 `SHA256SUMS*.txt`）；Ubuntu 22.04 构建 + 22.04 桌面式 deb/AppImage 双击式验证：[run #51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346)；24.04 安装包冒烟/实机截图：[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)；Windows v1.2.1 回归构建：[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)，最新重建：[run #51701595352](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595352)（均全部步骤成功；27 文件 / 329 项测试）。
+> **当前版本：v1.2.1 · Ubuntu 移植** · 2026-12-24（[Ubuntu移植说明](docs/Ubuntu移植说明.md) · [Ubuntu ARM64说明](docs/Ubuntu-ARM64说明.md)）：新增 Ubuntu 22.04/24.04 x64 与 Ubuntu 20.04/22.04 ARM64（Jetson）的 `.deb` 与 AppImage 构建、XDG 开机自启、`desktopName` 桌面身份、数据目录 0700/0600 隐私权限、speech-dispatcher 语音/媒体/IME/PIN 适配；**v1.2.1 产物（Windows + Ubuntu x64 + Ubuntu ARM64）已发布至 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，9 个附件；2026-12-25 已刷新/新增最新 CI 构建，哈希见 `SHA256SUMS*.txt`）；Ubuntu ARM64 构建 + 20.04/22.04 验证：[run #51711981776](https://github.com/jaycabin/auto-repair-safety/actions/runs/51711981776)；Ubuntu 22.04 x64 构建 + 22.04 桌面式 deb/AppImage 双击式验证：[run #51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346)；24.04 安装包冒烟/实机截图：[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)；Windows v1.2.1 回归构建：[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)，最新重建：[run #51701595352](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595352)（均全部步骤成功；27 文件 / 329 项测试）。
 >
 > **v1.2.0 功能扩展** · 2026-12-23（[功能扩展-v1.2](docs/功能扩展-v1.2.md) · [v1.2 验收报告](docs/verification/v1.2验收报告.md)）：新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾 7 条默认关闭的扩展规则、场景级事件、场景框与标注视频导出；T5 独立验收通过（25 文件 / 321 项测试、61/61 实机检查、3× 录制复验与 Windows 打包）。
 >
 > **v1.0.0 + v1.1 功能扩展** · 2026-12-22（[功能规划](docs/功能规划-v1.1.md) · [v1.1 验收报告](docs/v1.1验收报告.md) · [Lucian动效补充](docs/Lucian动效补充.md)）：1–13 项功能全部落地，新增「报表」页：提醒策略、事件批量/撤销/快捷键、留存与备份、无人值守与画面健康、事件前后短视频、多工位切换与轮巡、时段规则、误报样本库、区域编辑升级、PIN 与操作审计、行为规则与模型档位、Webhook 通知 · 最终 Windows 构建：[run #51079780772](https://github.com/jaycabin/auto-repair-safety/actions/runs/51079780772)（全部步骤成功） · [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍为初版界面构建
 
-安修卫士在单台 Windows 或 Ubuntu 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。v1.2 新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾检测与标注视频导出；v1.2.1 支持 Ubuntu 22.04/24.04 x64，二者均已安装并实机运行验证。
+安修卫士在单台 Windows 或 Ubuntu 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。v1.2 新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾检测与标注视频导出；v1.2.1 支持 Ubuntu 22.04/24.04 x64 与 Ubuntu 20.04/22.04 ARM64（Jetson）；x64 与 ARM64 均已安装并实机/容器验证。
 
 2026-12-22 使用 [Taste Skill 2.6](https://github.com/Leonxlnx/taste-skill) 完成浅色“日光安全值班台”视觉，并按“每页只做一件事”重构页面：**总览**只做值班大屏，**实时画面**只负责完整画面与实时框线，告警处理集中到**事件中心**，配置在**规则与区域**和**系统设置**。功能、检测逻辑与数据契约保持不变。结构、动效与验证见[页面重构](docs/页面重构.md)，第一轮视觉记录见[页面重设计](docs/页面重设计.md)。随后全局安装 [Lucian UX/UI Prompt 1.2.0](https://github.com/Seokwoooo/lucian-uxui)，把 #009 Rolling label button 移植为实时画面的开始/停止监测按钮、#426 Stats 移植为总览 KPI 的逐位里程表；安装、适配与验证见[Lucian动效补充](docs/Lucian动效补充.md)。
 
@@ -38,6 +38,8 @@
 | ![Ubuntu 22.04 设置](docs/screenshots/ubuntu-22.04/08-settings.png) | ![Ubuntu 22.04 区域编辑](docs/screenshots/ubuntu-22.04/11-zone-editor.png) |
 
 更多 22.04 截图：实时画面、More 面板、总览待机/监控、时段编辑、区域页、完整设置长图、工位管理；24.04 截图另在 `docs/screenshots/ubuntu-24.04/`。实机冒烟报告与截图采集报告分别在 `docs/verification/ubuntu-22.04/`、`docs/verification/ubuntu-24.04/`。
+
+**ARM64（aarch64 / Jetson 架构）**：Ubuntu 22.04 ARM64 同样完成了真实 ONNX、deb 桌面参数启动、AppImage 普通 FUSE 双击启动和 14 张实机截图，截图见 `docs/screenshots/ubuntu-22.04-arm64/`，报告见 `docs/verification/ubuntu-22.04-arm64/`；Ubuntu 20.04 ARM64 容器验证报告见 `docs/verification/ubuntu-20.04-arm64/`。构建、安装与限制详见 [Ubuntu ARM64说明](docs/Ubuntu-ARM64说明.md)。
 
 ## v1.2 扩展检测与标注视频导出（2026-12-23）
 
@@ -139,7 +141,7 @@
 - 构建产物下载：**Windows 与 Ubuntu 的 v1.2.1 产物都已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录；含 `AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`auto-repair-guard-1.2.1-amd64.deb`、`auto-repair-guard-1.2.1-x86_64.AppImage`、`SHA256SUMS-windows.txt`、`SHA256SUMS.txt`）；对应 Actions artifact 仍保留（`AutoRepairGuard-Windows-x64` / `AutoRepairGuard-Linux-x64`）。旧版 [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 保持原样。
 - 本构建**未做代码签名**，首次运行 Windows SmartScreen 可能提示“未知发布者”；请核对 SHA256 后运行。正式对外分发前建议采购代码签名证书。
 - 用 GitHub Actions 的构建记录和产物链接见 [docs/BUILD.md](docs/BUILD.md)。
-- **界面说明**：v1.2.1 的 Windows 与 Ubuntu 产物均已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)（Windows 附件来自最新 run [#51701595352](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595352) 的 artifact `AutoRepairGuard-Windows-x64`；Ubuntu 附件来自 run [#51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346) 的 artifact `AutoRepairGuard-Linux-x64`；2026-12-25 已替换旧附件）。[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 保持原样；未发送产物到 QQ。
+- **界面说明**：v1.2.1 的 Windows 与 Ubuntu 产物均已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)（Windows 附件来自最新 run [#51701595352](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595352) 的 artifact `AutoRepairGuard-Windows-x64`；Ubuntu x64 附件来自 run [#51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346) 的 artifact `AutoRepairGuard-Linux-x64`；ARM64 附件来自 run [#51711981776](https://github.com/jaycabin/auto-repair-safety/actions/runs/51711981776) 的 artifact `AutoRepairGuard-Linux-arm64`；2026-12-25 已刷新旧附件并新增 ARM64）。[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 保持原样；未发送产物到 QQ。
 
 ### Ubuntu 22.04 / 24.04 x64
 
@@ -156,7 +158,23 @@ Release 直链：[auto-repair-guard-1.2.1-amd64.deb](https://github.com/jaycabin
 - 支持：Ubuntu 22.04/24.04 LTS x64；依赖与安装、AppImage 首次缺 `libfuse2`、Wayland/X11、开机自启路径、数据目录与已知限制见 [Ubuntu移植说明](docs/Ubuntu移植说明.md)。
 - 未做代码签名；Linux 上无需 Windows 的 VC++ 运行库。Webhook 通知、ONNX 推理、短视频/标注视频转码与 Windows 使用同一代码路径。
 - Ubuntu 22.04 / 24.04 实机验证结果、实机截图与构建记录见下方 **Ubuntu 构建与实机验证** 及 `docs/screenshots/ubuntu-22.04/`、`docs/screenshots/ubuntu-24.04/`。
-- Ubuntu 20.04 不在支持范围；请使用 22.04 或 24.04。
+- Ubuntu 20.04 **x64** 不在支持范围；Ubuntu 20.04 **ARM64（Jetson）** 见下方 ARM64 章节与 [Ubuntu ARM64说明](docs/Ubuntu-ARM64说明.md)。
+
+### Ubuntu ARM64（aarch64 / Jetson）
+
+[Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1) 同时提供 ARM64 版，面向 NVIDIA Jetson（Ubuntu 20.04 / 22.04）等 ARM64 机器。**x86_64/amd64 的 AppImage 或 deb 不能在 ARM64 上运行**（`Exec format error`），请认准文件名中的 `arm64`。
+
+Release 直链：[auto-repair-guard-1.2.1-arm64.AppImage](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/auto-repair-guard-1.2.1-arm64.AppImage) · [auto-repair-guard-1.2.1-arm64.deb](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/auto-repair-guard-1.2.1-arm64.deb) · [SHA256SUMS-arm64.txt](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/SHA256SUMS-arm64.txt)
+
+| 文件 | 说明 |
+|---|---|
+| `auto-repair-guard-1.2.1-arm64.AppImage` | 185,081,476 字节；**Ubuntu 22.04 ARM64 已按普通 FUSE 双击方式验证**，Ubuntu 20.04 ARM64 容器以解包方式验证。使用静态 AppImage 启动器（不再依赖 `libz.so`）；先 `sudo apt install -y libfuse2`、`chmod +x`，再双击 |
+| `auto-repair-guard-1.2.1-arm64.deb` | 152,803,660 字节；`sudo apt install ./auto-repair-guard-1.2.1-arm64.deb`，20.04 / 22.04 ARM64 均验证通过 |
+| `SHA256SUMS-arm64.txt` | ARM64 两个产物的 SHA-256 |
+
+- 支持：Ubuntu 20.04 / 22.04 LTS ARM64（aarch64）；**未验证** Ubuntu 24.04 ARM64、armv7l 与 Windows ARM64。
+- 首次双击 AppImage 需安装 `libfuse2`；若系统 locale 不是 UTF-8，请先设置 `LANG=en_US.UTF-8` 再启动（见 [Ubuntu ARM64说明](docs/Ubuntu-ARM64说明.md)）。
+- ARM64 构建/验证：run [#51711981776](https://github.com/jaycabin/auto-repair-safety/actions/runs/51711981776)（`ubuntu-22.04-arm` 原生构建 + 22.04 ARM64 安装/双击验证 + 20.04 ARM64 容器验证）；详情、截图与限制见 [Ubuntu ARM64说明](docs/Ubuntu-ARM64说明.md)。
 
 ### 首次启动
 
@@ -267,7 +285,15 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - **Ubuntu 24.04 实机验证**（`ubuntu-24.04`，run #51576140843；run #51701595346 再次通过）：apt 安装 `auto-repair-guard-1.2.1-amd64.deb` → Xvfb 下启动安装后的 `/opt/安修卫士/auto-repair-guard` → 真实 ONNX 检测（`persons=3`，IPC 往返约 1.4s）→ 4 个页面导航 → 无 pageerror；**deb 冒烟 PASS**。AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同一组真实检测，**AppImage 冒烟 PASS**。全部成功。
 - **Ubuntu 24.04 实机截图**：真实视频 + 种子区域产生 2 条“闯入禁区”事件；采集 **14 张** 1439×899 截图（总览待机/监控、实时、More、事件、规则、扩展检测、区域、时段编辑、报表、设置长图、区域编辑、工位管理）；全部必需截图检查通过，page/console/main 错误均为 0。截图 `docs/screenshots/ubuntu-24.04/`；报告 `docs/verification/ubuntu-24.04/`。
 - **Windows 回归**（`windows-latest`；最新重建 run [#51701595352](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595352) 提交 `c9b5109`，原交付 run [#51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926) 提交 `e74f767`）：typecheck、329 项测试、renderer/Electron 构建、dev 冒烟、NSIS + portable 打包、产物校验、packaged 冒烟均成功；artifact `AutoRepairGuard-Windows-x64` 含 `AutoRepairGuard-Setup-1.2.1.exe`（182.3 MB，SHA-256 `4e430de8…`）、`AutoRepairGuard-1.2.1-portable.exe`（165.8 MB，SHA-256 `5ccfa28b…`）、`SHA256SUMS.txt`。Linux 改动未破坏 Windows 构建。Release 的 Windows 附件已更新为最新重建产物。
-- **v1.2.1 产物已发布**到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)：Windows（`AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS-windows.txt`）与 Ubuntu（`.deb`、AppImage、`SHA256SUMS.txt`）共 6 个附件，公开下载无需登录；**2026-12-25 已将 6 个附件替换为最新 CI 构建**（Windows 来自 run #51701595352，Ubuntu 来自 run #51701595346），旧附件与新哈希不同，请以下载到的 `SHA256SUMS*.txt` 为准；本轮未发送 QQ。
+- **v1.2.1 产物已发布**到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)：共 **9 个附件**——Windows（Setup、portable、`SHA256SUMS-windows.txt`）、Ubuntu x64（amd64 deb、x86_64 AppImage、`SHA256SUMS.txt`）、Ubuntu ARM64（arm64 deb、arm64 AppImage、`SHA256SUMS-arm64.txt`），公开下载无需登录；2026-12-25 已把旧 6 个附件替换为最新 CI 构建并新增 ARM64（Linux 来自 run #51701595346，Windows 来自 run #51701595352，ARM64 来自 run #51711981776）；请以下载到的 `SHA256SUMS*.txt` 为准；本轮未发送 QQ。
+
+### v1.2.1 Ubuntu ARM64（Jetson）构建与验证（Actions run #51711981776）
+
+- **ARM64 构建**（`ubuntu-22.04-arm`，提交 `608637d`）：原生 `npm ci`（arm64 `ffmpeg-static` + arm64 `onnxruntime-node`）→ typecheck → 329 项单测 → `vision:check` → 构建 → `electron-builder --linux deb AppImage --arm64`。全部成功；`afterPack` 确认只保留 arm64 onnxruntime 载荷（清理 x64）。AppImage 使用静态启动器（`toolsets.appimage: "1.0.3"`），修复了 legacy ARM64 启动器在 20.04 上缺 `libz.so` 的问题。
+- **Ubuntu 22.04 ARM64 验证**（`verify-ubuntu-22-04-arm64`）：安装 arm64 deb 后以桌面入口参数 `--ozone-platform=x11` 启动（不加 `--no-sandbox`）**PASS**，真实 ONNX `persons=3`；AppImage 直接走 FUSE、不设 `APPIMAGE_EXTRACT_AND_RUN`、参数 `[]`（等同双击）**PASS**，真实 ONNX `persons=3`；14 张 1439×899 截图、2 条真实事件、0 错误。报告 `docs/verification/ubuntu-22.04-arm64/`，截图 `docs/screenshots/ubuntu-22.04-arm64/`。
+- **Ubuntu 20.04 ARM64 兼容验证**（`verify-ubuntu-20-04-arm64`）：在 `ubuntu:20.04` aarch64 容器（glibc 2.31）里以普通用户 `tester`、UTF-8 locale 运行；未安装 `zlib1g-dev`；AppImage（`APPIMAGE_EXTRACT_AND_RUN=1`，容器无 `/dev/fuse`）与 arm64 deb 均 **PASS**，真实 ONNX `persons=3`。报告 `docs/verification/ubuntu-20.04-arm64/`。容器验证使用 `--no-sandbox`（Docker/非特权环境），FUSE 普通双击路径已在 22.04 ARM64 验证。
+- **回归验证**（同一提交 `608637d`）：x64 Linux run [#51712810260](https://github.com/jaycabin/auto-repair-safety/actions/runs/51712810260) 全部成功（构建 + 22.04/24.04 验证，新静态启动器在 x64 上同样通过）；Windows run [#51712813125](https://github.com/jaycabin/auto-repair-safety/actions/runs/51712813125) 全部成功。Release 的 x64/Windows 附件仍为前述已发布版本，未因本次回归重新替换。
+- **限制**：未在真实 Jetson 硬件上验证；仅用 ONNX Runtime CPU（无 CUDA/TensorRT）；Jetson 的实际托盘/Wayland/物理摄像头/RTSP/打印未实测；20.04 仅做了容器验证（FUSE 挂载未在容器中测试）；UTF-8 locale 为 Electron preload 正常工作的前提。详见 [Ubuntu ARM64说明](docs/Ubuntu-ARM64说明.md)。
 
 ### v1.1 功能扩展构建验证（Actions run #51079780772）
 
@@ -347,6 +373,10 @@ v1.1 已交付：企业微信/钉钉/飞书/通用 Webhook 通知、分时段/�
 - [Ubuntu 移植说明（v1.2.1）](docs/Ubuntu移植说明.md)
 - [Ubuntu 22.04 实机截图](docs/screenshots/ubuntu-22.04/)
 - [Ubuntu 22.04 冒烟与截图报告](docs/verification/ubuntu-22.04/)
+- [Ubuntu ARM64（Jetson）说明](docs/Ubuntu-ARM64说明.md)
+- [Ubuntu 22.04 ARM64 实机截图](docs/screenshots/ubuntu-22.04-arm64/)
+- [Ubuntu 22.04 ARM64 验证报告](docs/verification/ubuntu-22.04-arm64/)
+- [Ubuntu 20.04 ARM64 容器验证报告](docs/verification/ubuntu-20.04-arm64/)
 - [Ubuntu 24.04 实机截图](docs/screenshots/ubuntu-24.04/)
 - [Ubuntu 24.04 冒烟与截图报告](docs/verification/ubuntu-24.04/)
 - [最终总方案（v1.0 定稿）](docs/最终总方案.md)
