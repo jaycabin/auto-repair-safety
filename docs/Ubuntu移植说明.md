@@ -4,7 +4,7 @@
 - 版本：安修卫士 **v1.2.1**（含 v1.2 扩展检测、场景框、标注视频导出；Windows 与 Ubuntu 共用业务代码）
 - 目标环境：**Ubuntu 22.04 LTS x64 / Ubuntu 24.04 LTS x64**（官方 Actions 构建在 `ubuntu-22.04` 上完成；安装包在 `ubuntu-24.04` 上安装并运行验证，见第 5 节）
 - 构建/工作流：`.github/workflows/build-linux.yml`；Windows 工作流保持 `.github/workflows/build-windows.yml`
-- Linux 产物已发布到 **[Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录）；Windows v1.2.1 仍在 Actions artifact 中。不向 QQ 发送产物。
+- Linux 产物已发布到 **[Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录）；Windows v1.2.1 安装包也已放入同一个 Release（`AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS-windows.txt`）；对应 Actions artifact 仍保留。不向 QQ 发送产物。
 
 ## 1. 安装与启动
 

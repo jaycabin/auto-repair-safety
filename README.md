@@ -7,7 +7,7 @@
 >
 > 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
-> **当前版本：v1.2.1 · Ubuntu 移植** · 2026-12-24（[Ubuntu移植说明](docs/Ubuntu移植说明.md)）：新增 Ubuntu 22.04/24.04 x64 的 `.deb` 与 AppImage 构建、XDG 开机自启、`desktopName` 桌面身份、数据目录 0700/0600 隐私权限、speech-dispatcher 语音/媒体/IME/PIN 适配；**Linux 产物已发布至 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链）；Ubuntu 构建与 24.04 安装包冒烟/实机截图：[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)；Windows v1.2.1 回归构建：[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)（均全部步骤成功；27 文件 / 329 项测试）。
+> **当前版本：v1.2.1 · Ubuntu 移植** · 2026-12-24（[Ubuntu移植说明](docs/Ubuntu移植说明.md)）：新增 Ubuntu 22.04/24.04 x64 的 `.deb` 与 AppImage 构建、XDG 开机自启、`desktopName` 桌面身份、数据目录 0700/0600 隐私权限、speech-dispatcher 语音/媒体/IME/PIN 适配；**v1.2.1 产物（Windows + Ubuntu）已发布至 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，6 个附件）；Ubuntu 构建与 24.04 安装包冒烟/实机截图：[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)；Windows v1.2.1 回归构建：[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)（均全部步骤成功；27 文件 / 329 项测试）。
 >
 > **v1.2.0 功能扩展** · 2026-12-23（[功能扩展-v1.2](docs/功能扩展-v1.2.md) · [v1.2 验收报告](docs/verification/v1.2验收报告.md)）：新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾 7 条默认关闭的扩展规则、场景级事件、场景框与标注视频导出；T5 独立验收通过（25 文件 / 321 项测试、61/61 实机检查、3× 录制复验与 Windows 打包）。
 >
@@ -127,17 +127,17 @@
 
 | 文件 | 说明 |
 |---|---|
-| `release/AutoRepairGuard-Setup-1.2.1.exe` | NSIS 安装版，推荐（Actions artifact；Release v1.2.1 仅含 Ubuntu 产物） |
-| `release/AutoRepairGuard-1.2.1-portable.exe` | 便携版（Actions artifact） |
+| `release/AutoRepairGuard-Setup-1.2.1.exe` | NSIS 安装版，推荐（[Release v1.2.1 附件](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/AutoRepairGuard-Setup-1.2.1.exe)） |
+| `release/AutoRepairGuard-1.2.1-portable.exe` | 便携版（[Release v1.2.1 附件](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/AutoRepairGuard-1.2.1-portable.exe)） |
 | `release/SHA256SUMS.txt` | 校验和 |
 | `release/vc_redist.x64.exe` | Microsoft Visual C++ 2015–2022 x64 运行库（仅在检测组件加载失败时安装） |
 
 - 支持系统：**Windows 10 / 11 x64**；需要可用的 CPU 做本地 ONNX 推理；建议 8GB 以上内存。
 - 运行前提：ONNX Runtime 原生组件依赖 **Microsoft Visual C++ 2015–2022 x64 运行库**（`VCRUNTIME140.dll` / `MSVCP140.dll`）。多数已安装常见软件的电脑已有；若启动后提示“本地检测组件加载失败”，请运行随附的 `release/vc_redist.x64.exe` 后重启应用。
-- 构建产物下载：**Ubuntu** 请直接用 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)（公开直链，含 `.deb`、AppImage、SHA256SUMS）；**Windows v1.2.1** 目前在 Actions 运行页的 artifact `AutoRepairGuard-Windows-x64`（[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)）中，Artifact 下载可能要求登录；旧版 [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍保留 Windows 初版安装包。
+- 构建产物下载：**Windows 与 Ubuntu 的 v1.2.1 产物都已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录；含 `AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`auto-repair-guard-1.2.1-amd64.deb`、`auto-repair-guard-1.2.1-x86_64.AppImage`、`SHA256SUMS-windows.txt`、`SHA256SUMS.txt`）；对应 Actions artifact 仍保留（`AutoRepairGuard-Windows-x64` / `AutoRepairGuard-Linux-x64`）。旧版 [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 保持原样。
 - 本构建**未做代码签名**，首次运行 Windows SmartScreen 可能提示“未知发布者”；请核对 SHA256 后运行。正式对外分发前建议采购代码签名证书。
 - 用 GitHub Actions 的构建记录和产物链接见 [docs/BUILD.md](docs/BUILD.md)。
-- **界面说明**：v1.2.1 的 Windows 构建在 Actions run [#51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926) 的 artifact `AutoRepairGuard-Windows-x64`（含 `AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS.txt`）；Ubuntu 构建已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)（同时保留 run [#51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843) 的 artifact `AutoRepairGuard-Linux-x64`）。[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 保持原样；未发送产物到 QQ。
+- **界面说明**：v1.2.1 的 Windows 与 Ubuntu 产物均已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)（Windows 对应 Actions run [#51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926) 的 artifact `AutoRepairGuard-Windows-x64`；Ubuntu 对应 run [#51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843) 的 artifact `AutoRepairGuard-Linux-x64`）。[Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 保持原样；未发送产物到 QQ。
 
 ### Ubuntu 22.04 / 24.04 x64
 
@@ -263,7 +263,7 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - **Ubuntu 24.04 实机验证**（`ubuntu-24.04`，下载同一 artifact）：apt 安装 `auto-repair-guard-1.2.1-amd64.deb` → Xvfb 下启动安装后的 `/opt/安修卫士/auto-repair-guard` → 真实 ONNX 检测（`persons=3`，IPC 往返约 1.4s）→ 4 个页面导航 → 无 pageerror；**deb 冒烟 PASS**。AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同一组真实检测，**AppImage 冒烟 PASS**。全部成功。
 - **Ubuntu 24.04 实机截图**：真实视频 + 种子区域产生 2 条“闯入禁区”事件；采集 **14 张** 1439×899 截图（总览待机/监控、实时、More、事件、规则、扩展检测、区域、时段编辑、报表、设置长图、区域编辑、工位管理）；全部必需截图检查通过，page/console/main 错误均为 0。截图 `docs/screenshots/ubuntu-24.04/`；报告 `docs/verification/ubuntu-24.04/`。
 - **Windows 回归**（`windows-latest`，run #51576140926，提交 `e74f767`）：typecheck、329 项测试、renderer/Electron 构建、dev 冒烟、NSIS + portable 打包、产物校验、packaged 冒烟均成功；artifact `AutoRepairGuard-Windows-x64` 含 `AutoRepairGuard-Setup-1.2.1.exe`（182.3 MB）、`AutoRepairGuard-1.2.1-portable.exe`（165.8 MB）、`SHA256SUMS.txt`。Linux 改动未破坏 Windows 构建。
-- **Ubuntu 产物已发布**到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)（公开下载，无需登录）；Windows v1.2.1 安装包仍为 Actions artifact；本轮未发送 QQ。
+- **v1.2.1 产物已发布**到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)：Windows（`AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS-windows.txt`）与 Ubuntu（`.deb`、AppImage、`SHA256SUMS.txt`）共 6 个附件，公开下载无需登录；本轮未发送 QQ。
 
 ### v1.1 功能扩展构建验证（Actions run #51079780772）
 
@@ -339,7 +339,7 @@ v1.1 已交付：企业微信/钉钉/飞书/通用 Webhook 通知、分时段/�
 
 ## 相关文档
 
-- [Release v1.2.1（Ubuntu 安装包）](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)
+- [Release v1.2.1（Windows + Ubuntu 安装包）](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)
 - [Ubuntu 移植说明（v1.2.1）](docs/Ubuntu移植说明.md)
 - [Ubuntu 24.04 实机截图](docs/screenshots/ubuntu-24.04/)
 - [Ubuntu 24.04 冒烟与截图报告](docs/verification/ubuntu-24.04/)
