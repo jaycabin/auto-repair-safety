@@ -48,12 +48,16 @@
  *     SMOKE_ELECTRON_ARGS (whitespace separated).
  *   - AppImage: when the executable ends in .AppImage, APPIMAGE_EXTRACT_AND_RUN=1
  *     is set automatically (unless already set) so no FUSE is required.
+ *     Set SMOKE_APPIMAGE_FUSE=1 to launch the AppImage the normal double-click
+ *     way through FUSE (requires /dev/fuse + libfuse2); APPIMAGE_EXTRACT_AND_RUN
+ *     is then left unset.
  *
  * Env:
  *   SMOKE_EXECUTABLE   packaged executable (overrides default lookup)
  *   SMOKE_LABEL        report label (default dev | packaged)
  *   SMOKE_REPORT_DIR   report output dir (default test-results/linux-smoke)
  *   SMOKE_ELECTRON_ARGS extra Electron/Chromium switches (whitespace separated)
+ *   SMOKE_APPIMAGE_FUSE=1 launch AppImage via FUSE instead of extract-and-run
  *   SMOKE_REPORT_KEEP_DATA=1 keep the isolated data/profile directories
  *
  * Exit code 0 = all checks passed, 1 = failed.
@@ -234,7 +238,8 @@ function buildLaunchEnv(target) {
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.NODE_OPTIONS;
   delete env.VITE_DEV_SERVER_URL;
-  if (target?.isAppImage && env.APPIMAGE_EXTRACT_AND_RUN === undefined) {
+  const plainAppImage = process.env.SMOKE_APPIMAGE_FUSE === '1';
+  if (target?.isAppImage && env.APPIMAGE_EXTRACT_AND_RUN === undefined && !plainAppImage) {
     env.APPIMAGE_EXTRACT_AND_RUN = '1';
   }
   return env;
@@ -347,7 +352,7 @@ function runCheck() {
     const target = resolveLaunchTarget();
     const stat = statSync(target.executablePath);
     console.log(`[ok]   executable: ${target.requested}${target.symlinkResolved ? ` → ${target.executablePath}` : ''} (${(stat.size / 1024 / 1024).toFixed(1)} MB)`);
-    console.log(`[ok]   launch args: ${JSON.stringify(target.args)}${target.isAppImage ? ' (APPIMAGE_EXTRACT_AND_RUN=1)' : ''}`);
+    console.log(`[ok]   launch args: ${JSON.stringify(target.args)}${target.isAppImage ? ` (AppImage; ${process.env.SMOKE_APPIMAGE_FUSE === '1' && process.env.APPIMAGE_EXTRACT_AND_RUN === undefined ? 'FUSE/plain' : 'extract-and-run'})` : ''}`);
   } catch (error) {
     failed = true;
     console.error(`[fail] ${error instanceof Error ? error.message : String(error)}`);

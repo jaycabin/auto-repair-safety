@@ -214,3 +214,100 @@ jobs:
           path: test-results/app-screenshots-linux/
           if-no-files-found: ignore
           retention-days: 14
+
+  verify-ubuntu-22-04:
+    name: Ubuntu 22.04 installed deb & AppImage double-click-style smoke
+    runs-on: ubuntu-22.04
+    needs: build-linux
+    timeout-minutes: 35
+    steps:
+      - name: Checkout verification tooling
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Playwright launcher, Xvfb/fonts and FUSE 2
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb fonts-noto-cjk libfuse2
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "--- FUSE / userns capability on this runner ---"
+          ls -l /dev/fuse || true
+          command -v fusermount fusermount3 || true
+          unshare -Ur true && echo "unprivileged userns: yes" || echo "unprivileged userns: no"
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: AutoRepairGuard-Linux-x64
+          path: download
+
+      - name: Install the .deb on Ubuntu 22.04
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          ls -lh download
+          sudo apt-get install -y ./download/auto-repair-guard-*.deb
+          echo "--- installed binary / sandbox / desktop entry ---"
+          command -v auto-repair-guard || true
+          ls -l /opt/安修卫士/chrome-sandbox 2>/dev/null || true
+          cat /usr/share/applications/com.jaycabin.autorepairguard.desktop 2>/dev/null || true
+          ls -la /opt/安修卫士/ 2>/dev/null | head -15 || true
+
+      - name: Smoke test installed .deb with desktop-style launch (no --no-sandbox, no extra flags)
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1440x900x24" env \
+            SMOKE_LABEL=ubuntu-22-04-deb \
+            SMOKE_ELECTRON_ARGS="--ozone-platform=x11" \
+            node scripts/smoke-linux.mjs --exe /usr/bin/auto-repair-guard
+
+      - name: Smoke test AppImage in FUSE double-click mode (no extract-and-run, no extra flags)
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          APPIMAGE=$(ls download/auto-repair-guard-*.AppImage | head -n 1)
+          chmod +x "$APPIMAGE"
+          xvfb-run -a -s "-screen 0 1440x900x24" env \
+            SMOKE_LABEL=ubuntu-22-04-appimage-fuse \
+            SMOKE_APPIMAGE_FUSE=1 \
+            SMOKE_ELECTRON_ARGS="" \
+            SMOKE_EXECUTABLE="$PWD/$APPIMAGE" \
+            node scripts/smoke-linux.mjs
+
+      - name: Capture Ubuntu 22.04 real screenshots (desktop-style launch, no --no-sandbox)
+        timeout-minutes: 15
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1440x900x24" env \
+            CAPTURE_LABEL=ubuntu-22-04 \
+            CAPTURE_EXE=/usr/bin/auto-repair-guard \
+            CAPTURE_ELECTRON_ARGS="--ozone-platform=x11" \
+            CAPTURE_OUT=test-results/app-screenshots-linux-2204 \
+            node scripts/capture-screens-linux.mjs
+
+      - name: Upload Ubuntu 22.04 smoke reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-smoke-report-ubuntu-22-04
+          path: test-results/linux-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Ubuntu 22.04 screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-screenshots-linux-ubuntu-22-04
+          path: test-results/app-screenshots-linux-2204/
+          if-no-files-found: ignore
+          retention-days: 14
