@@ -7,35 +7,37 @@
 >
 > 仓库：[github.com/jaycabin/auto-repair-safety](https://github.com/jaycabin/auto-repair-safety)
 >
-> **当前版本：v1.2.1 · Ubuntu 移植** · 2026-12-24（[Ubuntu移植说明](docs/Ubuntu移植说明.md)）：新增 Ubuntu 22.04/24.04 x64 的 `.deb` 与 AppImage 构建、XDG 开机自启、`desktopName` 桌面身份、数据目录 0700/0600 隐私权限、speech-dispatcher 语音/媒体/IME/PIN 适配；**v1.2.1 产物（Windows + Ubuntu）已发布至 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，6 个附件）；Ubuntu 构建与 24.04 安装包冒烟/实机截图：[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)；Windows v1.2.1 回归构建：[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)（均全部步骤成功；27 文件 / 329 项测试）。
+> **当前版本：v1.2.1 · Ubuntu 移植** · 2026-12-24（[Ubuntu移植说明](docs/Ubuntu移植说明.md)）：新增 Ubuntu 22.04/24.04 x64 的 `.deb` 与 AppImage 构建、XDG 开机自启、`desktopName` 桌面身份、数据目录 0700/0600 隐私权限、speech-dispatcher 语音/媒体/IME/PIN 适配；**v1.2.1 产物（Windows + Ubuntu）已发布至 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，6 个附件）；Ubuntu 22.04 构建 + 22.04 桌面式 deb/AppImage 双击式验证：[run #51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346)；24.04 安装包冒烟/实机截图：[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)；Windows v1.2.1 回归构建：[run #51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)（均全部步骤成功；27 文件 / 329 项测试）。
 >
 > **v1.2.0 功能扩展** · 2026-12-23（[功能扩展-v1.2](docs/功能扩展-v1.2.md) · [v1.2 验收报告](docs/verification/v1.2验收报告.md)）：新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾 7 条默认关闭的扩展规则、场景级事件、场景框与标注视频导出；T5 独立验收通过（25 文件 / 321 项测试、61/61 实机检查、3× 录制复验与 Windows 打包）。
 >
 > **v1.0.0 + v1.1 功能扩展** · 2026-12-22（[功能规划](docs/功能规划-v1.1.md) · [v1.1 验收报告](docs/v1.1验收报告.md) · [Lucian动效补充](docs/Lucian动效补充.md)）：1–13 项功能全部落地，新增「报表」页：提醒策略、事件批量/撤销/快捷键、留存与备份、无人值守与画面健康、事件前后短视频、多工位切换与轮巡、时段规则、误报样本库、区域编辑升级、PIN 与操作审计、行为规则与模型档位、Webhook 通知 · 最终 Windows 构建：[run #51079780772](https://github.com/jaycabin/auto-repair-safety/actions/runs/51079780772)（全部步骤成功） · [Release v1.0.0](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.0.0) 仍为初版界面构建
 
-安修卫士在单台 Windows 或 Ubuntu 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。v1.2 新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾检测与标注视频导出；v1.2.1 支持 Ubuntu 22.04/24.04 x64。
+安修卫士在单台 Windows 或 Ubuntu 电脑上本地读取摄像头/视频画面，实时检测人员是否佩戴安全帽、反光背心，识别疑似跌倒、作业区使用手机、闯入禁区等状态，并发出屏幕 + 声音提醒、留存事件快照。系统默认完全离线，不上传视频，不做人脸识别。v1.2 新增护目镜、防护手套、口罩、人数超限、车辆接近人员、火焰、烟雾检测与标注视频导出；v1.2.1 支持 Ubuntu 22.04/24.04 x64，二者均已安装并实机运行验证。
 
 2026-12-22 使用 [Taste Skill 2.6](https://github.com/Leonxlnx/taste-skill) 完成浅色“日光安全值班台”视觉，并按“每页只做一件事”重构页面：**总览**只做值班大屏，**实时画面**只负责完整画面与实时框线，告警处理集中到**事件中心**，配置在**规则与区域**和**系统设置**。功能、检测逻辑与数据契约保持不变。结构、动效与验证见[页面重构](docs/页面重构.md)，第一轮视觉记录见[页面重设计](docs/页面重设计.md)。随后全局安装 [Lucian UX/UI Prompt 1.2.0](https://github.com/Seokwoooo/lucian-uxui)，把 #009 Rolling label button 移植为实时画面的开始/停止监测按钮、#426 Stats 移植为总览 KPI 的逐位里程表；安装、适配与验证见[Lucian动效补充](docs/Lucian动效补充.md)。
 
 > ⚠️ **演示基线声明**：当前使用公开预训练模型，**没有使用汽修现场数据训练或验证**。检测结果仅用于安全提示和演示，不应用于处罚、事故责任认定或替代现场安全管理。查看[最终总方案](docs/最终总方案.md)了解范围、验收口径和风险边界。
 
-## Ubuntu 24.04 实机验证与截图（v1.2.1）
+## Ubuntu 22.04 / 24.04 实机验证与截图（v1.2.1）
 
-**打包后的真实应用**：Ubuntu 22.04 构建的 deb 与 AppImage 在 **Ubuntu 24.04** 上安装/解包后实际启动（Xvfb X11 + 真实本地视频 + 真实 ONNX，`--no-sandbox` 以适配合成 CI 环境）。deb 与 AppImage 冒烟均 **PASS**；真实 ONNX 生成 2 条“闯入禁区”事件；14 张 1439×899 实机截图；页面/控制台/主进程错误均为 0。记录与截图见 [Ubuntu 移植说明](docs/Ubuntu移植说明.md) 与 [docs/screenshots/ubuntu-24.04/](docs/screenshots/ubuntu-24.04/)。
+**Ubuntu 22.04（桌面启动方式，run [#51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346)）**：安装 deb 后按桌面入口参数 `--ozone-platform=x11` 启动（**不加 `--no-sandbox`**）**PASS**；AppImage **直接走 FUSE、不设 `APPIMAGE_EXTRACT_AND_RUN`、launch args 为 `[]`**（等同文件管理器双击）**PASS**；真实 ONNX `persons=3`，2 条真实“闯入禁区”事件，**14 张** 1439×899 实机截图，page/console/main 错误均为 0。记录与截图见 [docs/verification/ubuntu-22.04/](docs/verification/ubuntu-22.04/) 与 [docs/screenshots/ubuntu-22.04/](docs/screenshots/ubuntu-22.04/)。
+
+**Ubuntu 24.04（run [#51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843) 与 #51701595346）**：同一份 deb / AppImage 在 24.04 安装/解包后启动，自动化采用 `--no-sandbox` 与 `APPIMAGE_EXTRACT_AND_RUN=1` 适配合成 CI 环境；冒烟均 **PASS**，同样产生 2 条“闯入禁区”事件、14 张 1439×899 截图、0 错误。记录与截图见 [docs/verification/ubuntu-24.04/](docs/verification/ubuntu-24.04/) 与 [docs/screenshots/ubuntu-24.04/](docs/screenshots/ubuntu-24.04/)。
 
 | 规则与区域（含 7 条扩展检测） | 扩展检测（实验性） |
 |---|---|
-| ![Ubuntu 规则](docs/screenshots/ubuntu-24.04/06-rules.png) | ![Ubuntu 扩展规则](docs/screenshots/ubuntu-24.04/14-rules-extended.png) |
+| ![Ubuntu 22.04 规则](docs/screenshots/ubuntu-22.04/06-rules.png) | ![Ubuntu 22.04 扩展规则](docs/screenshots/ubuntu-22.04/14-rules-extended.png) |
 
 | 事件中心（真实禁区事件） | 报表 |
 |---|---|
-| ![Ubuntu 事件中心](docs/screenshots/ubuntu-24.04/05-events.png) | ![Ubuntu 报表](docs/screenshots/ubuntu-24.04/10-reports.png) |
+| ![Ubuntu 22.04 事件中心](docs/screenshots/ubuntu-22.04/05-events.png) | ![Ubuntu 22.04 报表](docs/screenshots/ubuntu-22.04/10-reports.png) |
 
 | 系统设置 | 区域编辑 |
 |---|---|
-| ![Ubuntu 设置](docs/screenshots/ubuntu-24.04/08-settings.png) | ![Ubuntu 区域编辑](docs/screenshots/ubuntu-24.04/11-zone-editor.png) |
+| ![Ubuntu 22.04 设置](docs/screenshots/ubuntu-22.04/08-settings.png) | ![Ubuntu 22.04 区域编辑](docs/screenshots/ubuntu-22.04/11-zone-editor.png) |
 
-更多：实时画面、More 面板、总览待机/监控、时段编辑、区域页、完整设置长图、工位管理；实机冒烟报告与截图采集报告在 `docs/verification/ubuntu-24.04/`。
+更多 22.04 截图：实时画面、More 面板、总览待机/监控、时段编辑、区域页、完整设置长图、工位管理；24.04 截图另在 `docs/screenshots/ubuntu-24.04/`。实机冒烟报告与截图采集报告分别在 `docs/verification/ubuntu-22.04/`、`docs/verification/ubuntu-24.04/`。
 
 ## v1.2 扩展检测与标注视频导出（2026-12-23）
 
@@ -141,19 +143,20 @@
 
 ### Ubuntu 22.04 / 24.04 x64
 
-Linux 产物由 Actions 在 `ubuntu-22.04` 构建，并在 `ubuntu-24.04` 上安装 deb 实跑验证；**已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录），同时保留 Actions artifact `AutoRepairGuard-Linux-x64`（[run #51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)）。
+Linux 产物由 Actions 在 `ubuntu-22.04` 构建，已在 **Ubuntu 22.04 桌面方式**（deb 无 `--no-sandbox`、AppImage 普通 FUSE 双击方式）与 **Ubuntu 24.04** 上安装实跑验证；**已发布到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录），同时保留 Actions artifact `AutoRepairGuard-Linux-x64`（[run #51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346)）。
 
 Release 直链：[auto-repair-guard-1.2.1-amd64.deb](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/auto-repair-guard-1.2.1-amd64.deb) · [auto-repair-guard-1.2.1-x86_64.AppImage](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/auto-repair-guard-1.2.1-x86_64.AppImage) · [SHA256SUMS.txt](https://github.com/jaycabin/auto-repair-safety/releases/download/v1.2.1/SHA256SUMS.txt)
 
 | 文件 | 说明 |
 |---|---|
 | `auto-repair-guard-1.2.1-amd64.deb` | **推荐**：`sudo apt install ./auto-repair-guard-1.2.1-amd64.deb`，从“安修卫士”应用菜单或 `auto-repair-guard` 启动 |
-| `auto-repair-guard-1.2.1-x86_64.AppImage` | 便携版；无 FUSE 或受限环境可用 `APPIMAGE_EXTRACT_AND_RUN=1` 运行 |
+| `auto-repair-guard-1.2.1-x86_64.AppImage` | 便携版；**22.04 实测可双击运行**（FUSE，无 extract-and-run/无 `--no-sandbox`）。若首次双击无反应：确认已 `chmod +x` 并 `sudo apt install -y libfuse2`（只需一次）；24.04 受限环境用 `APPIMAGE_EXTRACT_AND_RUN=1` |
 | `SHA256SUMS.txt` | 两个 Linux 产物的 SHA-256 |
 
-- 支持：Ubuntu 22.04/24.04 LTS x64；依赖与安装、Wayland/X11、开机自启路径、数据目录与已知限制见 [Ubuntu移植说明](docs/Ubuntu移植说明.md)。
+- 支持：Ubuntu 22.04/24.04 LTS x64；依赖与安装、AppImage 首次缺 `libfuse2`、Wayland/X11、开机自启路径、数据目录与已知限制见 [Ubuntu移植说明](docs/Ubuntu移植说明.md)。
 - 未做代码签名；Linux 上无需 Windows 的 VC++ 运行库。Webhook 通知、ONNX 推理、短视频/标注视频转码与 Windows 使用同一代码路径。
-- 本轮实机验证的 Ubuntu 24.04 结果、实机截图与构建记录见下方 **Ubuntu 构建与实机验证** 及 `docs/screenshots/ubuntu-24.04/`。
+- Ubuntu 22.04 / 24.04 实机验证结果、实机截图与构建记录见下方 **Ubuntu 构建与实机验证** 及 `docs/screenshots/ubuntu-22.04/`、`docs/screenshots/ubuntu-24.04/`。
+- Ubuntu 20.04 不在支持范围；请使用 22.04 或 24.04。
 
 ### 首次启动
 
@@ -257,10 +260,11 @@ npm run dist:win                     # 在 Windows 上构建 NSIS + portable 安
 - 最终运行方法：GitHub 仓库 → Actions → **Build Windows EXE** → 查看最近 run（[#51038727067](https://github.com/jaycabin/auto-repair-safety/actions/runs/51038727067)）→ 下载 artifacts 或查看步骤日志。
 - 仓库已设为公开：原私有仓库的 GitHub Actions 被账号账单/额度拦截，公开仓库使用标准 runner 可正常构建；代码与模型均来自公开来源、未包含敏感数据或凭证。
 
-### v1.2.1 Ubuntu 移植构建与实机验证（Actions run #51576140843 / Windows #51576140926）
+### v1.2.1 Ubuntu 移植构建与实机验证（Linux run #51701595346；Ubuntu 24.04 #51576140843；Windows #51576140926）
 
-- **Linux 构建**（`ubuntu-22.04`）：npm ci → typecheck → 单测（27 文件 / 329 项）→ `vision:check` → renderer/Electron 构建 → `electron-builder --linux deb AppImage --x64` → 产物校验与 SHA256 → 上传 `AutoRepairGuard-Linux-x64`。全部成功。
-- **Ubuntu 24.04 实机验证**（`ubuntu-24.04`，下载同一 artifact）：apt 安装 `auto-repair-guard-1.2.1-amd64.deb` → Xvfb 下启动安装后的 `/opt/安修卫士/auto-repair-guard` → 真实 ONNX 检测（`persons=3`，IPC 往返约 1.4s）→ 4 个页面导航 → 无 pageerror；**deb 冒烟 PASS**。AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同一组真实检测，**AppImage 冒烟 PASS**。全部成功。
+- **Linux 构建**（`ubuntu-22.04`）：npm ci → typecheck → 单测（27 文件 / 329 项）→ `vision:check` → renderer/Electron 构建 → `electron-builder --linux deb AppImage --x64` → 产物校验与 SHA256 → 上传 `AutoRepairGuard-Linux-x64`。全部成功；最新 run [#51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346) 的 build job、`verify-ubuntu-22-04`、`verify-ubuntu-24-04` 均成功（应用代码仍为 `e74f767`，该 run 只增加 22.04 验证与普通双击式 AppImage 冒烟能力）。
+- **Ubuntu 22.04 实机验证**（run #51701595346 的 `verify-ubuntu-22-04` job）：下载同一 artifact → `apt install ./download/auto-repair-guard-1.2.1-amd64.deb` → Xvfb 1440×900 下以**桌面入口参数** `--ozone-platform=x11` 启动（**不加 `--no-sandbox`**）：真实 ONNX `persons=3`、四页导航、无 pageerror，**PASS**；**AppImage 按双击方式启动**——走 FUSE、**不设 `APPIMAGE_EXTRACT_AND_RUN`、launch args 为 `[]`**（不附加任何参数）：真实 ONNX `persons=3`、四页导航、无 pageerror，**PASS**；真实视频 + 种子区域产生 2 条“闯入禁区”事件，采集 **14 张** 1439×899 实机截图，全部必需截图检查通过，page/console/main 错误均为 0。注意 runner 初始没有 `libfuse2`，AppImage 首次需 `sudo apt install -y libfuse2` 一次。报告 `docs/verification/ubuntu-22.04/`，截图 `docs/screenshots/ubuntu-22.04/`。
+- **Ubuntu 24.04 实机验证**（`ubuntu-24.04`，run #51576140843；run #51701595346 再次通过）：apt 安装 `auto-repair-guard-1.2.1-amd64.deb` → Xvfb 下启动安装后的 `/opt/安修卫士/auto-repair-guard` → 真实 ONNX 检测（`persons=3`，IPC 往返约 1.4s）→ 4 个页面导航 → 无 pageerror；**deb 冒烟 PASS**。AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同一组真实检测，**AppImage 冒烟 PASS**。全部成功。
 - **Ubuntu 24.04 实机截图**：真实视频 + 种子区域产生 2 条“闯入禁区”事件；采集 **14 张** 1439×899 截图（总览待机/监控、实时、More、事件、规则、扩展检测、区域、时段编辑、报表、设置长图、区域编辑、工位管理）；全部必需截图检查通过，page/console/main 错误均为 0。截图 `docs/screenshots/ubuntu-24.04/`；报告 `docs/verification/ubuntu-24.04/`。
 - **Windows 回归**（`windows-latest`，run #51576140926，提交 `e74f767`）：typecheck、329 项测试、renderer/Electron 构建、dev 冒烟、NSIS + portable 打包、产物校验、packaged 冒烟均成功；artifact `AutoRepairGuard-Windows-x64` 含 `AutoRepairGuard-Setup-1.2.1.exe`（182.3 MB）、`AutoRepairGuard-1.2.1-portable.exe`（165.8 MB）、`SHA256SUMS.txt`。Linux 改动未破坏 Windows 构建。
 - **v1.2.1 产物已发布**到 [Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)：Windows（`AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS-windows.txt`）与 Ubuntu（`.deb`、AppImage、`SHA256SUMS.txt`）共 6 个附件，公开下载无需登录；本轮未发送 QQ。
@@ -341,6 +345,8 @@ v1.1 已交付：企业微信/钉钉/飞书/通用 Webhook 通知、分时段/�
 
 - [Release v1.2.1（Windows + Ubuntu 安装包）](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)
 - [Ubuntu 移植说明（v1.2.1）](docs/Ubuntu移植说明.md)
+- [Ubuntu 22.04 实机截图](docs/screenshots/ubuntu-22.04/)
+- [Ubuntu 22.04 冒烟与截图报告](docs/verification/ubuntu-22.04/)
 - [Ubuntu 24.04 实机截图](docs/screenshots/ubuntu-24.04/)
 - [Ubuntu 24.04 冒烟与截图报告](docs/verification/ubuntu-24.04/)
 - [最终总方案（v1.0 定稿）](docs/最终总方案.md)

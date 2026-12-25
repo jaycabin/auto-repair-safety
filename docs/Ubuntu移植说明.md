@@ -2,7 +2,7 @@
 
 - 日期：2026-12-24
 - 版本：安修卫士 **v1.2.1**（含 v1.2 扩展检测、场景框、标注视频导出；Windows 与 Ubuntu 共用业务代码）
-- 目标环境：**Ubuntu 22.04 LTS x64 / Ubuntu 24.04 LTS x64**（官方 Actions 构建在 `ubuntu-22.04` 上完成；安装包在 `ubuntu-24.04` 上安装并运行验证，见第 5 节）
+- 目标环境：**Ubuntu 22.04 LTS x64 / Ubuntu 24.04 LTS x64**（官方 Actions 构建在 `ubuntu-22.04` 上完成；**22.04 与 24.04 均已安装并实机运行验证**，见第 5 节；Ubuntu 20.04 不在支持范围，建议升级到 22.04/24.04）
 - 构建/工作流：`.github/workflows/build-linux.yml`；Windows 工作流保持 `.github/workflows/build-windows.yml`
 - Linux 产物已发布到 **[Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录）；Windows v1.2.1 安装包也已放入同一个 Release（`AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS-windows.txt`）；对应 Actions artifact 仍保留。不向 QQ 发送产物。
 
@@ -17,21 +17,21 @@ Actions artifact `AutoRepairGuard-Linux-x64`（run #51576140843）中保留同�
 | 文件 | 说明 |
 |---|---|
 | `auto-repair-guard-1.2.1-amd64.deb` | **推荐**。`sudo apt install ./auto-repair-guard-1.2.1-amd64.deb`，随后从应用菜单「安修卫士」或终端 `auto-repair-guard` 启动。 |
-| `auto-repair-guard-1.2.1-x86_64.AppImage` | 便携版。`chmod +x` 后直接运行。 |
+| `auto-repair-guard-1.2.1-x86_64.AppImage` | 便携版。`chmod +x` 后直接运行。**22.04 上已按普通双击方式（FUSE、无 extract-and-run、无 `--no-sandbox`）验证通过**；若首次双击无反应，请先确认可执行权限并安装 FUSE 2：`sudo apt install -y libfuse2`（22.04 CI 初始镜像没有预装）。24.04 受 AppArmor/FUSE 限制时可改用 deb 或 `APPIMAGE_EXTRACT_AND_RUN=1`。 |
 | `SHA256SUMS.txt` | 以上两个文件的 SHA-256 校验和（同目录）。 |
 
 ```bash
-# 推荐：deb
+# 推荐：deb（22.04 / 24.04）
 sudo apt install ./auto-repair-guard-1.2.1-amd64.deb
 auto-repair-guard
 
-# AppImage
+# AppImage：Ubuntu 22.04 双击式运行已实测
 chmod +x auto-repair-guard-1.2.1-x86_64.AppImage
+sudo apt install -y libfuse2        # 若系统尚未安装 FUSE 2（只需一次）
 ./auto-repair-guard-1.2.1-x86_64.AppImage
-# 若系统无 FUSE 2，或 24.04 AppArmor 限制下启动异常：
+# 然后可直接在文件管理器双击 AppImage
+# 24.04 无 FUSE / 受限环境时：
 APPIMAGE_EXTRACT_AND_RUN=1 ./auto-repair-guard-1.2.1-x86_64.AppImage
-# 沙箱被环境限制时的临时回退（降低隔离，仅排障/受控环境使用）：
-APPIMAGE_EXTRACT_AND_RUN=1 ./auto-repair-guard-1.2.1-x86_64.AppImage --no-sandbox
 ```
 
 - 应用以普通用户运行；**不要用 root/sudo 启动**。
@@ -87,20 +87,26 @@ npx electron-builder --linux deb AppImage --x64 --publish never
 ```
 
 - `electron-builder.yml` 中 `linux.files` 只保留 `linux/x64` 的 onnxruntime-node 原生库，排除 win32/darwin/linux-arm64；`win.files` 只保留 Windows x64。asar 关闭以简化 worker 与原生模块加载。
-- CI：build job（`ubuntu-22.04`）负责 typecheck、单测、`vision:check`、构建、打包、校验与上传；verify job（`ubuntu-24.04`）下载同一 artifact，安装 deb 后运行真实打包版冒烟（UI + 真实 ONNX 检测）、AppImage 冒烟与真实视频事件截图；上传 `linux-smoke-report`、`app-screenshots-linux`。见 `.github/workflows/build-linux.yml`。
+- CI：build job（`ubuntu-22.04`）负责 typecheck、单测、`vision:check`、构建、打包、校验与上传；`verify-ubuntu-24-04`（Xvfb/X11 + `--no-sandbox`）覆盖 deb / AppImage extract-and-run / 截图；`verify-ubuntu-22-04`（Xvfb/X11）覆盖 deb 桌面入口启动（不加 `--no-sandbox`）、AppImage 普通 FUSE 双击式启动（不设 extract-and-run、不附加参数）与 22.04 截图。上传 `linux-smoke-report*`、`app-screenshots-linux*`。见 `.github/workflows/build-linux.yml`。
 - 本机没有加入其它 Linux 架构（arm64）或 RPM；Ubuntu 之外的发行版未验证。
 
 ## 5. 验证记录与限制
 
 - 单元测试：`npm test` → **27 文件 / 329 项通过**（含 `linux-desktop.test.ts` 5 项、`file-permissions.test.ts` 等；Linux 与 Windows 共用测试）；`npx tsc --noEmit` 0 error；`npm run build` 通过。
 - Linux 构建：`Build Linux (Ubuntu)` 历史 run #51570109586（分支 `feat/ubuntu-port-1.2.1`，提交 `0d6cd99`）全部成功；**最终交付 run [#51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843)（提交 `e74f767`）**：Ubuntu 22.04 构建 job 全部成功（typecheck、27 文件/329 项测试、vision smoke、renderer/Electron 构建、deb/AppImage 打包、校验与 artifact 上传）——`auto-repair-guard-1.2.1-amd64.deb`（161 MB）、`auto-repair-guard-1.2.1-x86_64.AppImage`（199 MB）、`SHA256SUMS.txt`。
-- Ubuntu 24.04 安装包验证（同一 run 的 `verify-ubuntu-24-04` job）：下载同一 artifact → `apt install ./download/auto-repair-guard-1.2.1-amd64.deb` → Xvfb 中启动安装后的 `/opt/安修卫士/auto-repair-guard`（smoke，**PASS**：真实 ONNX 检测 `persons=3`、IPC 往返约 1.4s、四页导航、无 pageerror）→ AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同样真实检测（**PASS**）→ 真实视频 + 种子区域产生 2 条“闯入禁区”事件，采集 **14 张** 1439×899 实机截图，全部必需截图检查通过，page/console/main 错误均为 0。截图 `docs/screenshots/ubuntu-24.04/`，报告 `docs/verification/ubuntu-24.04/`。
+- **Ubuntu 22.04 实机验证（run [#51701595346](https://github.com/jaycabin/auto-repair-safety/actions/runs/51701595346)，`verify-ubuntu-22-04` job 全部成功）**：
+  - 环境：GitHub `ubuntu-22.04`，Xvfb 1440×900；`/dev/fuse` 可用、unprivileged userns=yes；`libfuse2` 初始镜像**没有预装**，验证时显式安装（`apt-get install libfuse2`）；
+  - 安装 `auto-repair-guard-1.2.1-amd64.deb` 后以桌面入口参数 `--ozone-platform=x11` 启动（**不加 `--no-sandbox`**）：真实 ONNX `persons=3`、四页导航、无 pageerror，**PASS**（检测 305ms / 往返 649ms）；
+  - **AppImage 双击式启动**：直接启动 AppImage，走 FUSE，`APPIMAGE_EXTRACT_AND_RUN` 未设置、launch args 为 `[]`（未附加任何参数）→ 真实 ONNX `persons=3`、四页导航、无 pageerror，**PASS**（检测 315ms / 往返 981ms）；
+  - 真实视频 + 种子区域产生 2 条“闯入禁区”事件，采集 **14 张** 1439×899 截图，全部必需截图与 0 错误检查通过；截图 `docs/screenshots/ubuntu-22.04/`，报告 `docs/verification/ubuntu-22.04/`。
+- Ubuntu 24.04 安装包验证（run [#51576140843](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140843) 的 `verify-ubuntu-24-04` job；最新 run #51701595346 再次通过）：下载同一 artifact → `apt install ./download/auto-repair-guard-1.2.1-amd64.deb` → Xvfb 中启动 `/opt/安修卫士/auto-repair-guard`（自动化使用 `--no-sandbox`，**PASS**：真实 ONNX `persons=3`、四页导航、无 pageerror）→ AppImage 以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动并完成同样真实检测（**PASS**）→ 真实视频 + 种子区域产生 2 条“闯入禁区”事件，采集 **14 张** 1439×899 实机截图，page/console/main 错误均为 0。截图 `docs/screenshots/ubuntu-24.04/`，报告 `docs/verification/ubuntu-24.04/`。
 - Windows 回归（提交 `e74f767`，run [#51576140926](https://github.com/jaycabin/auto-repair-safety/actions/runs/51576140926)）：typecheck、329 项测试、dev 打包冒烟与 packaged 冒烟、NSIS/portable 打包全部成功（`AutoRepairGuard-Setup-1.2.1.exe` 182.3 MB、`AutoRepairGuard-1.2.1-portable.exe` 165.8 MB）；Linux 移植未破坏 Windows 构建。
-- 自动化验证采用 `--no-sandbox --ozone-platform=x11 --disable-gpu --disable-dev-shm-usage`（Xvfb 合成显示 + GitHub Runner 沙箱限制），并在隔离的 `AR_DATA_DIR`/XDG 目录中运行。
+- 自动化验证环境：Xvfb 合成 X11；22.04 作业以桌面真实参数（deb 无 `--no-sandbox`、AppImage 无参数 FUSE）验证，24.04 作业以 `--no-sandbox`/extract-and-run 验证（24.04 AppArmor 限制）；均在隔离的 `AR_DATA_DIR`/XDG 目录中运行。
 - 未验证/限制：
   - 真实物理 USB 摄像头、真实 IP 摄像机 RTSP、真实打印、不同缩放/多显示器与实体桌面托盘（CI 为 Xvfb 虚拟显示）；
   - 真实 GNOME Wayland 会话下的托盘/门户全局快捷键（.desktop 默认 X11/XWayland）；
-  - 无 `--no-sandbox` 的正常桌面沙箱启动（CI 在受限 runner 上用 `--no-sandbox` 验证功能；deb 的 SUID 沙箱在普通桌面按 Electron 默认工作）；AppImage 在 Ubuntu 24.04 的 AppArmor/FUSE 限制可能需要 `--appimage-extract-and-run` 或改用 deb；
+  - Ubuntu 24.04 的自动化沙箱回退：deb/AppImage 在受限 runner 上使用 `--no-sandbox` / extract-and-run；22.04 已验证普通沙箱启动；AppImage 在 22.04 需要系统有 `libfuse2`（首次缺失时双击不会有反应，需先安装一次）；
+  - Ubuntu 20.04 不在支持范围；请使用 22.04 或 24.04（20.04 双击 AppImage 无反应的常见原因仍是缺可执行权限或未安装 `libfuse2`，但本轮不为 20.04 单独验证或适配）；
   - 同时多路并发推理、扩展 PPE 专用模型、代码签名、自动更新、ARM64、Windows→Linux 自动数据迁移均不在本轮范围；
   - v1.2 扩展规则仍是**启发式基线**（护目镜/手套/口罩/火焰/烟雾等），默认关闭，未经现场数据验证，不宣称准确率。
 - 许可：沿用 `THIRD_PARTY_NOTICES.md`；Linux 包同样包含 AGPL-3.0 的 YOLO11 权重/代码与 GPL-3.0-or-later 的 ffmpeg-static；deb 的 Noto CJK 字体通过系统依赖获取。

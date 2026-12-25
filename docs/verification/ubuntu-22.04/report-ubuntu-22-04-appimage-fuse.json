@@ -1,0 +1,167 @@
+{
+  "label": "ubuntu-22-04-appimage-fuse",
+  "mode": "packaged",
+  "timestamp": "2026-12-25T01:30:42.256Z",
+  "executable": "/home/runner/work/auto-repair-safety/auto-repair-safety/download/auto-repair-guard-1.2.1-x86_64.AppImage",
+  "requestedExecutable": "/home/runner/work/auto-repair-safety/auto-repair-safety/download/auto-repair-guard-1.2.1-x86_64.AppImage",
+  "symlinkResolved": false,
+  "display": ":99",
+  "args": [],
+  "appImageExtractAndRun": false,
+  "dataDir": "/home/runner/work/auto-repair-safety/auto-repair-safety/test-results/linux-smoke-data/ubuntu-22-04-appimage-fuse",
+  "xdgConfigHome": "/home/runner/work/auto-repair-safety/auto-repair-safety/test-results/linux-smoke-profile/ubuntu-22-04-appimage-fuse/config",
+  "title": "值班总览 · 安修卫士",
+  "url": "file:///tmp/.mount_auto-rKrzL4e/resources/app/dist/index.html",
+  "bodyLength": 76,
+  "bodyStart": "跳到主要内容\n安\n安修卫士\n总览\n实时画面\n事件中心\n报表\n规则与区域\n系统设置\n待机\n01:30:44\n值班总览\n监控待机\n尚未开始监控\n前往实时画面",
+  "navigation": [
+    {
+      "label": "事件中心",
+      "testId": "page-events",
+      "ok": true,
+      "error": null
+    },
+    {
+      "label": "规则与区域",
+      "testId": "page-rules",
+      "ok": true,
+      "error": null
+    },
+    {
+      "label": "系统设置",
+      "testId": "page-settings",
+      "ok": true,
+      "error": null
+    },
+    {
+      "label": "总览",
+      "testId": "page-overview",
+      "ok": true,
+      "error": null
+    }
+  ],
+  "detection": {
+    "hasApi": true,
+    "cameraId": "cam-workshop-1",
+    "detect": {
+      "ok": true,
+      "error": null,
+      "frameId": "smoke-ubuntu-22-04-appimage-fuse-1798162247175-etirid",
+      "personsCount": 3,
+      "eventsCount": 0,
+      "width": 960,
+      "height": 641,
+      "timings": {
+        "inferenceMs": 314.99805900000047,
+        "totalMs": 980.8796920000004
+      }
+    },
+    "events": {
+      "callable": true,
+      "isArray": true,
+      "count": 0
+    }
+  },
+  "ipcRoundTripMs": 997,
+  "screenshot": "/home/runner/work/auto-repair-safety/auto-repair-safety/test-results/linux-smoke/smoke-ubuntu-22-04-appimage-fuse.png",
+  "pageErrors": [],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "mainConsoleErrors": [],
+  "stderrTail": "[3829:1225/013044.295012:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.\n[3735:1225/013047.125804:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3735:1225/013047.125844:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3735:1225/013047.125875:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3735:1225/013047.125889:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n\u001b[0;93m2026-12-25 01:30:47.340818339 [W:onnxruntime:onnxruntime-node, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\u001b[m\n",
+  "mainStderrTail": "[3829:1225/013044.295012:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.\n[3735:1225/013047.125804:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3735:1225/013047.125844:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3735:1225/013047.125875:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3735:1225/013047.125889:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n\u001b[0;93m2026-12-25 01:30:47.340818339 [W:onnxruntime:onnxruntime-node, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\u001b[m\n",
+  "checks": [
+    {
+      "name": "packaged executable found",
+      "ok": true,
+      "detail": "/home/runner/work/auto-repair-safety/auto-repair-safety/download/auto-repair-guard-1.2.1-x86_64.AppImage"
+    },
+    {
+      "name": "Electron launched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "BrowserWindow created",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "renderer produced body text",
+      "ok": true,
+      "detail": "76 chars"
+    },
+    {
+      "name": "UI identity (title contains 安修 or core UI text visible)",
+      "ok": true,
+      "detail": "title=\"值班总览 · 安修卫士\""
+    },
+    {
+      "name": "preload API window.autoRepairAPI available",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "app reports packaged runtime",
+      "ok": true,
+      "detail": "isPackaged=true, version=1.2.1"
+    },
+    {
+      "name": "app reports linux platform",
+      "ok": true,
+      "detail": "platform=linux"
+    },
+    {
+      "name": "demo/mock badge absent (real Electron mode)",
+      "ok": true,
+      "detail": "mode-tag count=0"
+    },
+    {
+      "name": "navigation across pages (>= 2)",
+      "ok": true,
+      "detail": "4/4 navigations ok"
+    },
+    {
+      "name": "preload API window.autoRepairAPI available (detect)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "detect IPC returned ok:true",
+      "ok": true,
+      "detail": "frameId=smoke-ubuntu-22-04-appimage-fuse-1798162247175-etirid"
+    },
+    {
+      "name": "detect found >= 2 persons",
+      "ok": true,
+      "detail": "persons=3, width=960, height=641"
+    },
+    {
+      "name": "detect timings.totalMs > 0",
+      "ok": true,
+      "detail": "{\"inferenceMs\":314.99805900000047,\"totalMs\":980.8796920000004}"
+    },
+    {
+      "name": "listEvents callable",
+      "ok": true,
+      "detail": "events=0"
+    },
+    {
+      "name": "renderer did not crash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no uncaught renderer exception",
+      "ok": true,
+      "detail": "0 page error(s)"
+    },
+    {
+      "name": "app process still running",
+      "ok": true,
+      "detail": "running"
+    }
+  ],
+  "ok": true,
+  "error": null
+}

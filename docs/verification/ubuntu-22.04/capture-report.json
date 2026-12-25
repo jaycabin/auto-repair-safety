@@ -1,0 +1,294 @@
+{
+  "label": "ubuntu-22-04",
+  "startedAt": "2026-12-25T01:30:48.707Z",
+  "finishedAt": "2026-12-25T01:31:18.539Z",
+  "result": "PASS",
+  "executable": "/opt/安修卫士/auto-repair-guard",
+  "requestedExecutable": "/usr/bin/auto-repair-guard",
+  "platform": "linux/x64",
+  "display": ":99",
+  "dataDir": "/home/runner/work/auto-repair-safety/auto-repair-safety/test-results/capture-data-linux-ubuntu-22-04",
+  "profileDir": "/home/runner/work/auto-repair-safety/auto-repair-safety/test-results/capture-profile-linux-ubuntu-22-04",
+  "xdgConfigHome": "/home/runner/work/auto-repair-safety/auto-repair-safety/test-results/capture-profile-linux-ubuntu-22-04/config",
+  "launchArgs": [
+    "--ozone-platform=x11"
+  ],
+  "appImageExtractAndRun": false,
+  "video": "/home/runner/work/auto-repair-safety/auto-repair-safety/tests/fixtures/sample-ppe-loop.webm",
+  "videoBytes": 1879235,
+  "viewport": {
+    "before": {
+      "width": 1439,
+      "height": 899,
+      "devicePixelRatio": 1
+    },
+    "after": {
+      "width": 1439,
+      "height": 899,
+      "devicePixelRatio": 1
+    },
+    "mode": "window",
+    "resized": true
+  },
+  "title": "值班总览 · 安修卫士",
+  "checks": [
+    {
+      "name": "packaged app launched in real Electron mode",
+      "ok": true,
+      "detail": "title=\"值班总览 · 安修卫士\", api=true"
+    },
+    {
+      "name": "demo badge absent (real mode)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "real ONNX rule events generated",
+      "ok": true,
+      "detail": "2 event(s)"
+    },
+    {
+      "name": "zone editor opens from live page and closes cleanly",
+      "ok": true,
+      "detail": "bars=0"
+    },
+    {
+      "name": "overview shows live alert state",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "schedule editor opens on rule row",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v1.2 extended rules section visible",
+      "ok": true,
+      "detail": "护目镜/手套/口罩/人数/车辆/火焰/烟雾"
+    },
+    {
+      "name": "seeded zones visible on zones tab",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reports page summarizes real events",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "workstation manager adds a second station",
+      "ok": true,
+      "detail": "1 号工位 / 2 号工位"
+    },
+    {
+      "name": "event store persisted after capture",
+      "ok": true,
+      "detail": "2 event(s)"
+    },
+    {
+      "name": "required Linux screenshot 02-live-running.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "required Linux screenshot 05-events.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "required Linux screenshot 06-rules.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "required Linux screenshot 07-zones.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "required Linux screenshot 08-settings.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "required Linux screenshot 10-reports.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "required Linux screenshot 13-camera-manager.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "required Linux screenshot 14-rules-extended.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "screenshots captured",
+      "ok": true,
+      "detail": "14 files"
+    },
+    {
+      "name": "no uncaught page errors",
+      "ok": true,
+      "detail": "0"
+    }
+  ],
+  "notes": [],
+  "screenshots": [
+    {
+      "name": "01-overview-idle.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 30895,
+      "fullPage": false
+    },
+    {
+      "name": "02-live-running.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 920458,
+      "fullPage": false
+    },
+    {
+      "name": "11-zone-editor.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 967521,
+      "fullPage": false
+    },
+    {
+      "name": "03-live-more.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 829649,
+      "fullPage": false
+    },
+    {
+      "name": "04-overview-monitoring.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 83821,
+      "fullPage": false
+    },
+    {
+      "name": "05-events.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 460724,
+      "fullPage": false
+    },
+    {
+      "name": "06-rules.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 93451,
+      "fullPage": false
+    },
+    {
+      "name": "12-schedule-editor.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 105493,
+      "fullPage": false
+    },
+    {
+      "name": "14-rules-extended.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 172273,
+      "fullPage": false
+    },
+    {
+      "name": "07-zones.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 47964,
+      "fullPage": false
+    },
+    {
+      "name": "10-reports.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 60437,
+      "fullPage": false
+    },
+    {
+      "name": "08-settings.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 57490,
+      "fullPage": false
+    },
+    {
+      "name": "09-settings-full.png",
+      "width": 1428,
+      "height": 2946,
+      "bytes": 221387,
+      "fullPage": true
+    },
+    {
+      "name": "13-camera-manager.png",
+      "width": 1439,
+      "height": 899,
+      "bytes": 68701,
+      "fullPage": false
+    }
+  ],
+  "events": [
+    {
+      "id": "evt-1798162254936-e9598334",
+      "type": "zone",
+      "severity": "high",
+      "cameraId": "cam-workshop-1",
+      "cameraName": "1 号工位",
+      "trackId": 2,
+      "startedAt": 1798162253923,
+      "triggeredAt": 1798162254936,
+      "title": "闯入禁区",
+      "message": "检测到人员进入禁区「检测线入口」，请立即离开",
+      "detail": "人员 #2：进入禁区「检测线入口」",
+      "meta": {
+        "zoneName": "检测线入口",
+        "zoneKind": "restricted"
+      },
+      "reviewStatus": "open",
+      "snapshotFile": "evt-1798162254936-e9598334.jpg",
+      "clipFile": "evt-1798162254936-e9598334.webm",
+      "clipReady": true,
+      "clipDurationMs": 3819
+    },
+    {
+      "id": "evt-1798162254936-73171b5a",
+      "type": "zone",
+      "severity": "high",
+      "cameraId": "cam-workshop-1",
+      "cameraName": "1 号工位",
+      "trackId": 3,
+      "startedAt": 1798162253923,
+      "triggeredAt": 1798162254936,
+      "title": "闯入禁区",
+      "message": "检测到人员进入禁区「检测线入口」，请立即离开",
+      "detail": "人员 #3：进入禁区「检测线入口」",
+      "meta": {
+        "zoneName": "检测线入口",
+        "zoneKind": "restricted"
+      },
+      "reviewStatus": "open",
+      "snapshotFile": "evt-1798162254936-73171b5a.jpg",
+      "clipFile": "evt-1798162254936-73171b5a.webm",
+      "clipReady": true,
+      "clipDurationMs": 3819
+    }
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "pageErrors": [],
+  "mainConsoleErrors": [],
+  "mainStderr": "[3984:1225/013049.236163:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.\n[3893:1225/013052.348295:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013052.348368:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013052.348419:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013052.348436:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n\u001b[0;93m2026-12-25 01:30:53.414535818 [W:onnxruntime:onnxruntime-node, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\u001b[m\n[3893:1225/013054.072103:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013054.072179:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013054.075153:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013054.075198:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013055.009816:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013055.009843:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013055.009870:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013055.009878:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013056.753999:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013056.754911:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013056.755078:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013056.755184:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013058.231284:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013058.231324:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013058.231353:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013058.231363:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013059.814291:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013059.814336:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013059.814373:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013059.814391:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013103.450390:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013103.450450:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013103.450476:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013103.450485:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013103.721865:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013103.721906:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013103.721949:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013103.721969:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013106.793451:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013106.794162:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013106.794208:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013106.794227:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013108.273634:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013108.273758:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013108.273796:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013108.273814:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013109.127503:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013109.127540:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013109.127652:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013109.127691:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013110.405475:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013110.405702:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013110.405739:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013110.405767:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013111.495700:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013111.495737:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013111.495818:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013111.495908:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013113.551425:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013113.551460:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013113.551536:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013113.551570:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013115.117013:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013115.117051:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013115.117084:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013115.117099:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013115.479253:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013115.479347:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013115.479375:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013115.479435:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013118.058095:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013118.058145:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[3893:1225/013118.058182:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[3893:1225/013118.058205:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n",
+  "error": null
+}
