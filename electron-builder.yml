@@ -58,6 +58,15 @@ electronLanguages:
 
 compression: normal
 
+# Use electron-builder's static AppImage runtime (type2-runtime 20251108)
+# instead of the legacy FUSE2 toolset. The legacy arm64 runtime links the
+# unversioned libz.so, which stock Ubuntu 20.04/Jetson does not ship (it has
+# only libz.so.1), so the AppImage fails before the app can start. The static
+# runtime needs only glibc + libfuse2 and covers both x64 and arm64.
+# This toolset also switches AppImage squashfs compression to zstd.
+toolsets:
+  appimage: "1.0.3"
+
 # Prune the non-target Linux onnxruntime-node prebuild after packing (the
 # Linux package is built for both x64 and arm64; see scripts/after-pack.cjs).
 afterPack: scripts/after-pack.cjs

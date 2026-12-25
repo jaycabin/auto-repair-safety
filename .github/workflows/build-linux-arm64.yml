@@ -253,3 +253,106 @@ jobs:
           path: test-results/app-screenshots-linux-arm64-2204/
           if-no-files-found: ignore
           retention-days: 14
+
+  verify-ubuntu-20-04-arm64:
+    name: Ubuntu 20.04 ARM64 runtime smoke (container, Jetson-class libs)
+    runs-on: ubuntu-22.04-arm
+    needs: build-linux-arm64
+    container: ubuntu:20.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install runner prerequisites (git, CA certs)
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl
+
+      - name: Checkout verification tooling
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install Ubuntu 20.04 runtime, Xvfb, FUSE and UTF-8 locale
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends xvfb fonts-noto-cjk libfuse2 locales \
+            libgtk-3-0 libnss3 libasound2 libgbm1 libnotify4 libxss1 libxtst6 \
+            libatspi2.0-0 libsecret-1-0 xdg-utils libxshmfence1 libdrm2 libcups2 \
+            libayatana-appindicator3-1 || true
+          locale-gen en_US.UTF-8
+          echo '--- OS / arch / glibc ---'
+          sed -n '1,3p' /etc/os-release
+          uname -m
+          ldd --version 2>&1 | sed -n '1p'
+          node --version
+          ls -l /dev/fuse || true
+
+      - name: Install Playwright launcher
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download Linux ARM64 artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: AutoRepairGuard-Linux-arm64
+          path: download
+
+      - name: Install the ARM64 .deb on Ubuntu 20.04
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          ls -lh download
+          apt-get install -y ./download/auto-repair-guard-*-arm64.deb
+          command -v auto-repair-guard
+          dpkg -l auto-repair-guard | tail -n 2
+
+      - name: Create non-root tester and UTF-8 smoke helper
+        run: |
+          set -euo pipefail
+          useradd -m -s /bin/bash tester || true
+          WORKDIR="$PWD"
+          NODE_DIR="$(dirname "$(command -v node)")"
+          cat > /tmp/smoke-tester.sh <<SH
+          #!/bin/bash
+          set -euo pipefail
+          cd '$WORKDIR'
+          export HOME=/home/tester
+          export LANG=en_US.UTF-8
+          export LC_ALL=en_US.UTF-8
+          export PATH='$NODE_DIR':\$PATH
+          label="\$1"; shift
+          exec xvfb-run -a -s "-screen 0 1440x900x24" env HOME=/home/tester LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 SMOKE_LABEL="\$label" SMOKE_ELECTRON_ARGS="--ozone-platform=x11 --no-sandbox" node scripts/smoke-linux.mjs "\$@"
+          SH
+          chmod 755 /tmp/smoke-tester.sh
+          mkdir -p test-results
+          chown -R tester:tester test-results
+          chmod a+rX "$WORKDIR" scripts node_modules download 2>/dev/null || true
+
+      - name: Smoke ARM64 AppImage on Ubuntu 20.04 as regular user (extract-and-run; container has no /dev/fuse)
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          APPIMAGE=$(find download -maxdepth 1 -name 'auto-repair-guard-*-arm64.AppImage' -print -quit)
+          chmod +x "$APPIMAGE"
+          su -s /bin/bash tester -c "/tmp/smoke-tester.sh ubuntu-20-04-arm64-appimage --exe '$PWD/$APPIMAGE'"
+
+      - name: Smoke installed ARM64 .deb on Ubuntu 20.04 as regular user
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          su -s /bin/bash tester -c '/tmp/smoke-tester.sh ubuntu-20-04-arm64-deb --exe /usr/bin/auto-repair-guard'
+
+      - name: Upload Ubuntu 20.04 ARM64 smoke reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-smoke-report-ubuntu-20-04-arm64
+          path: test-results/linux-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
