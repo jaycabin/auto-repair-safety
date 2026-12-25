@@ -32,10 +32,11 @@ files:
   # Production node_modules are collected by electron-builder automatically
   # from package-lock.json (onnxruntime-node, ffmpeg-static, ...).
   #
-  # onnxruntime-node ships prebuilt binaries for every OS/arch. Platform
-  # pruning must be declared per platform below (win.files / linux.files) so
-  # a pattern for macOS/Linux never removes the current platform's Linux x64
-  # payload. Keep the patterns normalized under node_modules/.
+  # onnxruntime-node ships prebuilt binaries for every OS/arch. Windows prunes
+  # via win.files. The Linux target is built for x64 and arm64; file patterns
+  # cannot depend on the target architecture, so linux.files packs both Linux
+  # payloads and scripts/after-pack.cjs removes the non-target one after pack.
+  # Keep patterns normalized under node_modules/.
 
 # Models ship next to app.asar/app as resources/models/*.onnx (+ README for
 # provenance/licence notes). In the packaged app the main process resolves
@@ -56,6 +57,10 @@ electronLanguages:
   - en-US
 
 compression: normal
+
+# Prune the non-target Linux onnxruntime-node prebuild after packing (the
+# Linux package is built for both x64 and arm64; see scripts/after-pack.cjs).
+afterPack: scripts/after-pack.cjs
 
 # onnxruntime-node and ffmpeg-static are N-API/prebuilt binaries, not
 # node-gyp modules. Rebuilding them under Electron would fail or waste time
@@ -100,9 +105,11 @@ linux:
     - target: deb
       arch:
         - x64
+        - arm64
     - target: AppImage
       arch:
         - x64
+        - arm64
   desktop:
     entry:
       Name: "安修卫士"
@@ -115,7 +122,6 @@ linux:
     - package.json
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**"
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**"
-    - "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**"
 
 deb:
   # electron-builder 默认依赖不含 Electron 运行所需的 libasound2/libgbm1/
