@@ -1,0 +1,358 @@
+# 安修卫士 (AutoRepairGuard) — Ubuntu ARM64 (aarch64) build & package
+#
+# Trigger: push to main / the ARM64 port branch, manual workflow_dispatch.
+# Runs natively on GitHub's ubuntu-22.04-arm hosts (no cross-compiling):
+#   - npm ci fetches ffmpeg-static linux-arm64 and bundles the arm64
+#     onnxruntime-node payload;
+#   - electron-builder packages arm64 .deb + AppImage;
+#   - a second arm64 job installs the .deb and launches it with the desktop
+#     entry's args (no --no-sandbox) plus the AppImage through FUSE with no
+#     extra flags (double-click equivalent), checking real ONNX inference.
+# Artifact: AutoRepairGuard-Linux-arm64
+#   auto-repair-guard-<version>-arm64.deb, -arm64.AppImage, SHA256SUMS-arm64.txt
+
+name: Build Linux ARM64 (Ubuntu)
+
+on:
+  push:
+    branches:
+      - main
+      - feat/ubuntu-arm64-1.2.1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+  ONNXRUNTIME_NODE_INSTALL: "skip"
+
+jobs:
+  build-linux-arm64:
+    name: Ubuntu 22.04 ARM64 build & package
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux runtime and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-0 libnss3 libasound2 libgbm1 libnotify4 libxss1 libxtst6 \
+            libatspi2.0-0 libsecret-1-0 xdg-utils libxshmfence1 libdrm2 \
+            xvfb libfuse2 fonts-noto-cjk
+          sudo apt-get install -y --no-install-recommends libayatana-appindicator3-1 || \
+            sudo apt-get install -y --no-install-recommends libappindicator3-1
+
+      - name: Show toolchain versions
+        run: |
+          node --version
+          npm --version
+          uname -a
+          dpkg --print-architecture
+          ls -l /dev/fuse || true
+
+      - name: Install dependencies (npm ci)
+        timeout-minutes: 20
+        run: npm ci --no-audit --no-fund
+
+      - name: Preflight native binaries (ARM64)
+        run: |
+          set -euo pipefail
+          node -e "if (process.platform !== 'linux' || process.arch !== 'arm64') { console.error('unexpected runner', process.platform, process.arch); process.exit(1) } console.log('runner OK:', process.platform, process.arch)"
+          test -x node_modules/ffmpeg-static/ffmpeg
+          node_modules/ffmpeg-static/ffmpeg -version | head -n 2
+          test -f node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/onnxruntime_binding.node
+          test -f node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/libonnxruntime.so.1
+          node -e "const fs=require('fs'); const m=fs.readFileSync('node_modules/ffmpeg-static/ffmpeg').readUInt16LE(18); if (m!==183) { console.error('ffmpeg e_machine='+m+' (expected 183 AArch64)'); process.exit(1) } console.log('onnx linux arm64 payload OK; ffmpeg ELF AArch64 OK')"
+
+      - name: Typecheck
+        timeout-minutes: 10
+        run: npm run typecheck
+
+      - name: Unit tests
+        timeout-minutes: 20
+        run: npm test
+
+      - name: Vision smoke check
+        timeout-minutes: 10
+        run: npm run vision:check
+
+      - name: Build renderer and Electron bundles
+        timeout-minutes: 10
+        run: npm run build
+
+      - name: Package ARM64 .deb and AppImage
+        timeout-minutes: 30
+        run: npx electron-builder --linux deb AppImage --arm64 --publish never
+
+      - name: Verify ARM64 artifacts and write SHA256SUMS-arm64.txt
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          ls -lh release/*.deb release/*.AppImage
+          shopt -s nullglob
+          DEBS=(release/auto-repair-guard-*-arm64.deb)
+          APPS=(release/auto-repair-guard-*-arm64.AppImage)
+          if [ "${#DEBS[@]}" -ne 1 ] || [ "${#APPS[@]}" -ne 1 ]; then
+            echo "ERROR: expected exactly one arm64 deb and one arm64 AppImage" >&2
+            ls -l release >&2 || true
+            exit 1
+          fi
+          DEB="${DEBS[0]}"
+          APPIMAGE="${APPS[0]}"
+          test "$(dpkg-deb -f "$DEB" Architecture)" = "arm64"
+          test "$(dpkg-deb -f "$DEB" Version)" = "1.2.1"
+          dpkg-deb --info "$DEB" | sed -n '1,30p'
+          APP_DIR=$(find release -maxdepth 1 -type d -name '*unpacked' | head -n 1)
+          test -n "$APP_DIR"
+          echo "unpacked dir: $APP_DIR"
+          ELF_BIN="$APP_DIR/auto-repair-guard"
+          FFMPEG_BIN="$APP_DIR/resources/app/node_modules/ffmpeg-static/ffmpeg"
+          test -x "$ELF_BIN"
+          test -x "$FFMPEG_BIN"
+          for f in "$ELF_BIN" "$FFMPEG_BIN"; do
+            node -e "const fs=require('fs'); const b=fs.readFileSync(process.argv[1]); const m=b.readUInt16LE(18); if (m!==183) { console.error(process.argv[1]+' e_machine='+m); process.exit(1) } console.log('AArch64 ELF OK:', process.argv[1])" "$f"
+          done
+          "$FFMPEG_BIN" -version | head -n 2
+          test -f "$APP_DIR/resources/app/package.json"
+          test -f "$APP_DIR/resources/models/coco-yolo11n.onnx"
+          echo '--- onnxruntime-node platform payloads (must be arm64 only) ---'
+          find "$APP_DIR/resources/app/node_modules/onnxruntime-node/bin/napi-v6" -maxdepth 2 -type d | sort
+          test -f "$APP_DIR/resources/app/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/libonnxruntime.so.1"
+          test -f "$APP_DIR/resources/app/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/onnxruntime_binding.node"
+          if find "$APP_DIR/resources/app/node_modules/onnxruntime-node/bin/napi-v6" -maxdepth 2 -type d \( -name x64 -o -name darwin -o -name win32 \) | grep -q .; then
+            echo 'ERROR: non-ARM64 onnxruntime-node payload found in ARM64 package' >&2
+            exit 1
+          fi
+          echo '--- ELF check on AppImage runtime and .deb control ---'
+          node -e "const fs=require('fs'); const b=fs.readFileSync(process.argv[1]); const m=b.readUInt16LE(18); if (m!==183) { console.error('AppImage runtime e_machine='+m); process.exit(1) } console.log('AppImage runtime ELF AArch64 OK')" "$APPIMAGE"
+          echo '--- desktop entry ---'
+          find "$APP_DIR" -name '*.desktop' -maxdepth 2 -print -exec sed -n '1,25p' {} \;
+          (cd release && sha256sum auto-repair-guard-*-arm64.deb auto-repair-guard-*-arm64.AppImage > SHA256SUMS-arm64.txt && cat SHA256SUMS-arm64.txt)
+
+      - name: Upload Linux ARM64 artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: AutoRepairGuard-Linux-arm64
+          path: |
+            release/auto-repair-guard-*-arm64.deb
+            release/auto-repair-guard-*-arm64.AppImage
+            release/SHA256SUMS-arm64.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  verify-ubuntu-22-04-arm64:
+    name: Ubuntu 22.04 ARM64 installed deb & AppImage double-click-style smoke
+    runs-on: ubuntu-22.04-arm
+    needs: build-linux-arm64
+    timeout-minutes: 40
+    steps:
+      - name: Checkout verification tooling
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Playwright launcher, Xvfb/fonts and FUSE 2
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb fonts-noto-cjk libfuse2
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "--- runner capability ---"
+          uname -m
+          ls -l /dev/fuse || true
+          command -v fusermount fusermount3 || true
+          unshare -Ur true && echo "unprivileged userns: yes" || echo "unprivileged userns: no"
+
+      - name: Download Linux ARM64 artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: AutoRepairGuard-Linux-arm64
+          path: download
+
+      - name: Install the ARM64 .deb on Ubuntu 22.04
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          ls -lh download
+          sudo apt-get install -y ./download/auto-repair-guard-*-arm64.deb
+          echo "--- installed binary / sandbox / desktop entry ---"
+          command -v auto-repair-guard || true
+          dpkg -l auto-repair-guard | tail -n 2
+          ls -l /opt/安修卫士/chrome-sandbox 2>/dev/null || true
+          cat /usr/share/applications/com.jaycabin.autorepairguard.desktop 2>/dev/null || true
+
+      - name: Smoke test installed ARM64 .deb with desktop-style launch (no --no-sandbox)
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1440x900x24" env \
+            SMOKE_LABEL=ubuntu-22-04-arm64-deb \
+            SMOKE_ELECTRON_ARGS="--ozone-platform=x11" \
+            node scripts/smoke-linux.mjs --exe /usr/bin/auto-repair-guard
+
+      - name: Smoke test ARM64 AppImage in FUSE double-click mode (no extract-and-run, no extra flags)
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          APPIMAGE=$(ls download/auto-repair-guard-*-arm64.AppImage | head -n 1)
+          chmod +x "$APPIMAGE"
+          xvfb-run -a -s "-screen 0 1440x900x24" env \
+            SMOKE_LABEL=ubuntu-22-04-arm64-appimage-fuse \
+            SMOKE_APPIMAGE_FUSE=1 \
+            SMOKE_ELECTRON_ARGS="" \
+            SMOKE_EXECUTABLE="$PWD/$APPIMAGE" \
+            node scripts/smoke-linux.mjs
+
+      - name: Capture Ubuntu 22.04 ARM64 real screenshots
+        timeout-minutes: 15
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1440x900x24" env \
+            CAPTURE_LABEL=ubuntu-22-04-arm64 \
+            CAPTURE_EXE=/usr/bin/auto-repair-guard \
+            CAPTURE_ELECTRON_ARGS="--ozone-platform=x11" \
+            CAPTURE_OUT=test-results/app-screenshots-linux-arm64-2204 \
+            node scripts/capture-screens-linux.mjs
+
+      - name: Upload ARM64 smoke reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-smoke-report-ubuntu-22-04-arm64
+          path: test-results/linux-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload ARM64 screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-screenshots-linux-ubuntu-22-04-arm64
+          path: test-results/app-screenshots-linux-arm64-2204/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  verify-ubuntu-20-04-arm64:
+    name: Ubuntu 20.04 ARM64 runtime smoke (container, Jetson-class libs)
+    runs-on: ubuntu-22.04-arm
+    needs: build-linux-arm64
+    container: ubuntu:20.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install runner prerequisites (git, CA certs)
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl
+
+      - name: Checkout verification tooling
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install Ubuntu 20.04 runtime, Xvfb, FUSE and UTF-8 locale
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends xvfb fonts-noto-cjk libfuse2 locales \
+            libgtk-3-0 libnss3 libasound2 libgbm1 libnotify4 libxss1 libxtst6 \
+            libatspi2.0-0 libsecret-1-0 xdg-utils libxshmfence1 libdrm2 libcups2 \
+            libayatana-appindicator3-1 || true
+          locale-gen en_US.UTF-8
+          echo '--- OS / arch / glibc ---'
+          sed -n '1,3p' /etc/os-release
+          uname -m
+          ldd --version 2>&1 | sed -n '1p'
+          node --version
+          ls -l /dev/fuse || true
+
+      - name: Install Playwright launcher
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download Linux ARM64 artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: AutoRepairGuard-Linux-arm64
+          path: download
+
+      - name: Install the ARM64 .deb on Ubuntu 20.04
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          ls -lh download
+          apt-get install -y ./download/auto-repair-guard-*-arm64.deb
+          command -v auto-repair-guard
+          dpkg -l auto-repair-guard | tail -n 2
+
+      - name: Create non-root tester and UTF-8 smoke helper
+        run: |
+          set -euo pipefail
+          useradd -m -s /bin/bash tester || true
+          WORKDIR="$PWD"
+          NODE_DIR="$(dirname "$(command -v node)")"
+          cat > /tmp/smoke-tester.sh <<SH
+          #!/bin/bash
+          set -euo pipefail
+          cd '$WORKDIR'
+          export HOME=/home/tester
+          export LANG=en_US.UTF-8
+          export LC_ALL=en_US.UTF-8
+          export PATH='$NODE_DIR':\$PATH
+          label="\$1"; shift
+          exec xvfb-run -a -s "-screen 0 1440x900x24" env HOME=/home/tester LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 SMOKE_LABEL="\$label" SMOKE_ELECTRON_ARGS="--ozone-platform=x11 --no-sandbox" node scripts/smoke-linux.mjs "\$@"
+          SH
+          chmod 755 /tmp/smoke-tester.sh
+          mkdir -p test-results
+          chown -R tester:tester test-results
+          chmod a+rX "$WORKDIR" scripts node_modules download 2>/dev/null || true
+
+      - name: Smoke ARM64 AppImage on Ubuntu 20.04 as regular user (extract-and-run; container has no /dev/fuse)
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          APPIMAGE=$(find download -maxdepth 1 -name 'auto-repair-guard-*-arm64.AppImage' -print -quit)
+          chmod +x "$APPIMAGE"
+          su -s /bin/bash tester -c "/tmp/smoke-tester.sh ubuntu-20-04-arm64-appimage --exe '$PWD/$APPIMAGE'"
+
+      - name: Smoke installed ARM64 .deb on Ubuntu 20.04 as regular user
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          su -s /bin/bash tester -c '/tmp/smoke-tester.sh ubuntu-20-04-arm64-deb --exe /usr/bin/auto-repair-guard'
+
+      - name: Upload Ubuntu 20.04 ARM64 smoke reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-smoke-report-ubuntu-20-04-arm64
+          path: test-results/linux-smoke/
+          if-no-files-found: ignore
+          retention-days: 14

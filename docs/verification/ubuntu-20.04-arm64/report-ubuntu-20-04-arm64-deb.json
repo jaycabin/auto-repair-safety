@@ -1,0 +1,170 @@
+{
+  "label": "ubuntu-20-04-arm64-deb",
+  "mode": "packaged",
+  "timestamp": "2026-12-25T02:53:19.051Z",
+  "executable": "/opt/安修卫士/auto-repair-guard",
+  "requestedExecutable": "/usr/bin/auto-repair-guard",
+  "symlinkResolved": true,
+  "display": ":99",
+  "args": [
+    "--ozone-platform=x11",
+    "--no-sandbox"
+  ],
+  "appImageExtractAndRun": false,
+  "dataDir": "/__w/auto-repair-safety/auto-repair-safety/test-results/linux-smoke-data/ubuntu-20-04-arm64-deb",
+  "xdgConfigHome": "/__w/auto-repair-safety/auto-repair-safety/test-results/linux-smoke-profile/ubuntu-20-04-arm64-deb/config",
+  "title": "值班总览 · 安修卫士",
+  "url": "file:///opt/%E5%AE%89%E4%BF%AE%E5%8D%AB%E5%A3%AB/resources/app/dist/index.html",
+  "bodyLength": 76,
+  "bodyStart": "跳到主要内容\n安\n安修卫士\n总览\n实时画面\n事件中心\n报表\n规则与区域\n系统设置\n待机\n02:53:19\n值班总览\n监控待机\n尚未开始监控\n前往实时画面",
+  "navigation": [
+    {
+      "label": "事件中心",
+      "testId": "page-events",
+      "ok": true,
+      "error": null
+    },
+    {
+      "label": "规则与区域",
+      "testId": "page-rules",
+      "ok": true,
+      "error": null
+    },
+    {
+      "label": "系统设置",
+      "testId": "page-settings",
+      "ok": true,
+      "error": null
+    },
+    {
+      "label": "总览",
+      "testId": "page-overview",
+      "ok": true,
+      "error": null
+    }
+  ],
+  "detection": {
+    "hasApi": true,
+    "cameraId": "cam-workshop-1",
+    "detect": {
+      "ok": true,
+      "error": null,
+      "frameId": "smoke-ubuntu-20-04-arm64-deb-1798167202327-2e0d18",
+      "personsCount": 3,
+      "eventsCount": 0,
+      "width": 960,
+      "height": 641,
+      "timings": {
+        "inferenceMs": 334.10887,
+        "totalMs": 603.8406610000002
+      }
+    },
+    "events": {
+      "callable": true,
+      "isArray": true,
+      "count": 0
+    }
+  },
+  "ipcRoundTripMs": 619,
+  "screenshot": "/__w/auto-repair-safety/auto-repair-safety/test-results/linux-smoke/smoke-ubuntu-20-04-arm64-deb.png",
+  "pageErrors": [],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "mainConsoleErrors": [],
+  "stderrTail": "[7112:1225/025319.727488:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.\n[7025:1225/025322.280564:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[7025:1225/025322.280624:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[7025:1225/025322.280688:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[7025:1225/025322.280730:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n\u001b[0;93m2026-12-25 02:53:22.404498168 [W:onnxruntime:onnxruntime-node, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\u001b[m\n",
+  "mainStderrTail": "[7112:1225/025319.727488:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.\n[7025:1225/025322.280564:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[7025:1225/025322.280624:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n[7025:1225/025322.280688:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \"tcp\" and on UNIX \"unix\")\n[7025:1225/025322.280730:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: \n\u001b[0;93m2026-12-25 02:53:22.404498168 [W:onnxruntime:onnxruntime-node, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\u001b[m\n",
+  "checks": [
+    {
+      "name": "packaged executable found",
+      "ok": true,
+      "detail": "/usr/bin/auto-repair-guard"
+    },
+    {
+      "name": "Electron launched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "BrowserWindow created",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "renderer produced body text",
+      "ok": true,
+      "detail": "76 chars"
+    },
+    {
+      "name": "UI identity (title contains 安修 or core UI text visible)",
+      "ok": true,
+      "detail": "title=\"值班总览 · 安修卫士\""
+    },
+    {
+      "name": "preload API window.autoRepairAPI available",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "app reports packaged runtime",
+      "ok": true,
+      "detail": "isPackaged=true, version=1.2.1"
+    },
+    {
+      "name": "app reports linux platform",
+      "ok": true,
+      "detail": "platform=linux"
+    },
+    {
+      "name": "demo/mock badge absent (real Electron mode)",
+      "ok": true,
+      "detail": "mode-tag count=0"
+    },
+    {
+      "name": "navigation across pages (>= 2)",
+      "ok": true,
+      "detail": "4/4 navigations ok"
+    },
+    {
+      "name": "preload API window.autoRepairAPI available (detect)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "detect IPC returned ok:true",
+      "ok": true,
+      "detail": "frameId=smoke-ubuntu-20-04-arm64-deb-1798167202327-2e0d18"
+    },
+    {
+      "name": "detect found >= 2 persons",
+      "ok": true,
+      "detail": "persons=3, width=960, height=641"
+    },
+    {
+      "name": "detect timings.totalMs > 0",
+      "ok": true,
+      "detail": "{\"inferenceMs\":334.10887,\"totalMs\":603.8406610000002}"
+    },
+    {
+      "name": "listEvents callable",
+      "ok": true,
+      "detail": "events=0"
+    },
+    {
+      "name": "renderer did not crash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no uncaught renderer exception",
+      "ok": true,
+      "detail": "0 page error(s)"
+    },
+    {
+      "name": "app process still running",
+      "ok": true,
+      "detail": "running"
+    }
+  ],
+  "ok": true,
+  "error": null
+}

@@ -2,8 +2,8 @@
 
 - 日期：2026-12-24
 - 版本：安修卫士 **v1.2.1**（含 v1.2 扩展检测、场景框、标注视频导出；Windows 与 Ubuntu 共用业务代码）
-- 目标环境：**Ubuntu 22.04 LTS x64 / Ubuntu 24.04 LTS x64**（官方 Actions 构建在 `ubuntu-22.04` 上完成；**22.04 与 24.04 均已安装并实机运行验证**，见第 5 节；Ubuntu 20.04 不在支持范围，建议升级到 22.04/24.04）
-- 构建/工作流：`.github/workflows/build-linux.yml`；Windows 工作流保持 `.github/workflows/build-windows.yml`
+- 目标环境：**Ubuntu 22.04 LTS x64 / Ubuntu 24.04 LTS x64**（官方 Actions 构建在 `ubuntu-22.04` 上完成；**22.04 与 24.04 均已安装并实机运行验证**，见第 5 节）；**ARM64（aarch64 / Jetson）版本见 [Ubuntu ARM64说明](Ubuntu-ARM64说明.md)**（Ubuntu 20.04/22.04 ARM64 已验证）。Ubuntu 20.04 **x64** 不在支持范围，建议升级到 22.04/24.04。
+- 构建/工作流：`.github/workflows/build-linux.yml`（x64）；`.github/workflows/build-linux-arm64.yml`（ARM64）；Windows 工作流保持 `.github/workflows/build-windows.yml`
 - Linux 产物已发布到 **[Release v1.2.1](https://github.com/jaycabin/auto-repair-safety/releases/tag/v1.2.1)**（公开直链，无需登录）；Windows v1.2.1 安装包也已放入同一个 Release（`AutoRepairGuard-Setup-1.2.1.exe`、`AutoRepairGuard-1.2.1-portable.exe`、`SHA256SUMS-windows.txt`）；对应 Actions artifact 仍保留。不向 QQ 发送产物。
 
 ## 1. 安装与启动
@@ -86,9 +86,9 @@ npx electron-builder --linux deb AppImage --x64 --publish never
 #       release/SHA256SUMS.txt（由 CI 生成）
 ```
 
-- `electron-builder.yml` 中 `linux.files` 只保留 `linux/x64` 的 onnxruntime-node 原生库，排除 win32/darwin/linux-arm64；`win.files` 只保留 Windows x64。asar 关闭以简化 worker 与原生模块加载。
-- CI：build job（`ubuntu-22.04`）负责 typecheck、单测、`vision:check`、构建、打包、校验与上传；`verify-ubuntu-24-04`（Xvfb/X11 + `--no-sandbox`）覆盖 deb / AppImage extract-and-run / 截图；`verify-ubuntu-22-04`（Xvfb/X11）覆盖 deb 桌面入口启动（不加 `--no-sandbox`）、AppImage 普通 FUSE 双击式启动（不设 extract-and-run、不附加参数）与 22.04 截图。上传 `linux-smoke-report*`、`app-screenshots-linux*`。见 `.github/workflows/build-linux.yml`。
-- 本机没有加入其它 Linux 架构（arm64）或 RPM；Ubuntu 之外的发行版未验证。
+- `electron-builder.yml` 中 `linux.files` 同时打包 Linux 两个架构的 onnxruntime-node 原生库（排除 win32/darwin），`scripts/after-pack.cjs` 在打包后按目标架构裁剪（x64 包只保留 x64、arm64 包只保留 arm64）；`win.files` 只保留 Windows x64。asar 关闭以简化 worker 与原生模块加载。AppImage 使用静态启动器（`toolsets.appimage: "1.0.3"`），避免 legacy ARM64 启动器依赖 20.04 上不存在的 `libz.so`；ARM64 构建见 [Ubuntu ARM64说明](Ubuntu-ARM64说明.md)。
+- CI（x64）：build job（`ubuntu-22.04`）负责 typecheck、单测、`vision:check`、构建、打包、校验与上传；`verify-ubuntu-24-04`（Xvfb/X11 + `--no-sandbox`）覆盖 deb / AppImage extract-and-run / 截图；`verify-ubuntu-22-04`（Xvfb/X11）覆盖 deb 桌面入口启动（不加 `--no-sandbox`）、AppImage 普通 FUSE 双击式启动（不设 extract-and-run、不附加参数）与 22.04 截图。上传 `linux-smoke-report*`、`app-screenshots-linux*`。ARM64 另见 `.github/workflows/build-linux-arm64.yml` 与 [Ubuntu ARM64说明](Ubuntu-ARM64说明.md)。
+- 架构：x64（amd64）与 ARM64（aarch64）均支持；x64 在 Ubuntu 22.04/24.04 验证，ARM64 在 Ubuntu 20.04/22.04 验证（见 [Ubuntu ARM64说明](Ubuntu-ARM64说明.md)）。armv7l、Ubuntu 24.04 ARM64 与 RPM 未验证；Ubuntu 之外的发行版未验证。
 
 ## 5. 验证记录与限制
 
@@ -107,6 +107,6 @@ npx electron-builder --linux deb AppImage --x64 --publish never
   - 真实 GNOME Wayland 会话下的托盘/门户全局快捷键（.desktop 默认 X11/XWayland）；
   - Ubuntu 24.04 的自动化沙箱回退：deb/AppImage 在受限 runner 上使用 `--no-sandbox` / extract-and-run；22.04 已验证普通沙箱启动；AppImage 在 22.04 需要系统有 `libfuse2`（首次缺失时双击不会有反应，需先安装一次）；
   - Ubuntu 20.04 不在支持范围；请使用 22.04 或 24.04（20.04 双击 AppImage 无反应的常见原因仍是缺可执行权限或未安装 `libfuse2`，但本轮不为 20.04 单独验证或适配）；
-  - 同时多路并发推理、扩展 PPE 专用模型、代码签名、自动更新、ARM64、Windows→Linux 自动数据迁移均不在本轮范围；
+  - 同时多路并发推理、扩展 PPE 专用模型、代码签名、自动更新、Windows→Linux 自动数据迁移均不在本轮范围；ARM64 的 Jetson 实机/GPU 加速未验证（见 [Ubuntu ARM64说明](Ubuntu-ARM64说明.md)）；
   - v1.2 扩展规则仍是**启发式基线**（护目镜/手套/口罩/火焰/烟雾等），默认关闭，未经现场数据验证，不宣称准确率。
 - 许可：沿用 `THIRD_PARTY_NOTICES.md`；Linux 包同样包含 AGPL-3.0 的 YOLO11 权重/代码与 GPL-3.0-or-later 的 ffmpeg-static；deb 的 Noto CJK 字体通过系统依赖获取。

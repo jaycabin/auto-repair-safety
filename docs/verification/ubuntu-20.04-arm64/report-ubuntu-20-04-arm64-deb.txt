@@ -1,0 +1,119 @@
+# Linux Electron smoke report — ubuntu-20-04-arm64-deb
+
+- Time (UTC): 2026-12-25T02:53:19.051Z
+- Mode: packaged (/opt/安修卫士/auto-repair-guard)
+- Requested executable: /usr/bin/auto-repair-guard
+- Symlink resolved to the real binary before launch
+- Host: linux/arm64, Node v22.24.0
+- Display: :99
+- Launch args: ["--ozone-platform=x11","--no-sandbox"]
+- AppImage extract-and-run: no
+- AR_DATA_DIR: /__w/auto-repair-safety/auto-repair-safety/test-results/linux-smoke-data/ubuntu-20-04-arm64-deb
+- XDG_CONFIG_HOME: /__w/auto-repair-safety/auto-repair-safety/test-results/linux-smoke-profile/ubuntu-20-04-arm64-deb/config
+- Result: PASS
+
+- Window title: "值班总览 · 安修卫士"
+- URL: file:///opt/%E5%AE%89%E4%BF%AE%E5%8D%AB%E5%A3%AB/resources/app/dist/index.html
+- Body text length: 76
+- Screenshot: test-results/linux-smoke/smoke-ubuntu-20-04-arm64-deb.png
+
+## Checks
+- [x] packaged executable found — /usr/bin/auto-repair-guard
+- [x] Electron launched
+- [x] BrowserWindow created
+- [x] renderer produced body text — 76 chars
+- [x] UI identity (title contains 安修 or core UI text visible) — title="值班总览 · 安修卫士"
+- [x] preload API window.autoRepairAPI available
+- [x] app reports packaged runtime — isPackaged=true, version=1.2.1
+- [x] app reports linux platform — platform=linux
+- [x] demo/mock badge absent (real Electron mode) — mode-tag count=0
+- [x] navigation across pages (>= 2) — 4/4 navigations ok
+- [x] preload API window.autoRepairAPI available (detect)
+- [x] detect IPC returned ok:true — frameId=smoke-ubuntu-20-04-arm64-deb-1798167202327-2e0d18
+- [x] detect found >= 2 persons — persons=3, width=960, height=641
+- [x] detect timings.totalMs > 0 — {"inferenceMs":334.10887,"totalMs":603.8406610000002}
+- [x] listEvents callable — events=0
+- [x] renderer did not crash
+- [x] no uncaught renderer exception — 0 page error(s)
+- [x] app process still running — running
+
+## Navigation
+- [x] 事件中心 → page-events
+- [x] 规则与区域 → page-rules
+- [x] 系统设置 → page-settings
+- [x] 总览 → page-overview
+
+## Body text (start)
+```
+跳到主要内容
+安
+安修卫士
+总览
+实时画面
+事件中心
+报表
+规则与区域
+系统设置
+待机
+02:53:19
+值班总览
+监控待机
+尚未开始监控
+前往实时画面
+```
+
+## Detection chain (renderer → preload → IPC → worker → ONNX)
+- Fixture: tests/fixtures/sample-ppe.jpg (assert persons >= 2)
+- IPC round trip (Node wall clock): 619 ms
+```json
+{
+  "hasApi": true,
+  "cameraId": "cam-workshop-1",
+  "detect": {
+    "ok": true,
+    "error": null,
+    "frameId": "smoke-ubuntu-20-04-arm64-deb-1798167202327-2e0d18",
+    "personsCount": 3,
+    "eventsCount": 0,
+    "width": 960,
+    "height": 641,
+    "timings": {
+      "inferenceMs": 334.10887,
+      "totalMs": 603.8406610000002
+    }
+  },
+  "events": {
+    "callable": true,
+    "isArray": true,
+    "count": 0
+  }
+}
+```
+
+## Uncaught renderer errors
+(none)
+
+## Console error/warning messages
+(none)
+
+## Main-process stderr (tail)
+```
+[7112:1225/025319.727488:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.
+[7025:1225/025322.280564:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[7025:1225/025322.280624:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[7025:1225/025322.280688:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[7025:1225/025322.280730:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[0;93m2026-12-25 02:53:22.404498168 [W:onnxruntime:onnxruntime-node, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+
+```
+
+## App stderr (tail)
+```
+[7112:1225/025319.727488:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.
+[7025:1225/025322.280564:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[7025:1225/025322.280624:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[7025:1225/025322.280688:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[7025:1225/025322.280730:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[0;93m2026-12-25 02:53:22.404498168 [W:onnxruntime:onnxruntime-node, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+
+```
